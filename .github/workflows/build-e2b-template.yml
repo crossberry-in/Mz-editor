@@ -1,6 +1,9 @@
 name: Build Mozhi E2B Sandbox Template
 
 on:
+  push:
+    branches:
+      - feat/embedded-mozhi-runtime
   workflow_dispatch:
 
 permissions:
