@@ -2,10 +2,16 @@
   "name": "mz-editor-api",
   "version": "0.1.0",
   "private": true,
-  "description": "AI API for generating and working with Mozhi source code.",
-  "engines": { "node": ">=20" },
+  "description": "Mozhi source playground and runtime API.",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "build:sandbox-template": "node scripts/build-e2b-template.cjs"
+  },
+  "dependencies": {
+    "e2b": "2.68.0"
   }
 }
