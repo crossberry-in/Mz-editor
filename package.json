@@ -2,11 +2,10 @@
   "name": "mz-editor-api",
   "version": "0.1.0",
   "private": true,
-  "description": "Serverless AI API for generating and working with Mozhi source code.",
-  "engines": {
-    "node": ">=20"
-  },
+  "description": "AI API for generating and working with Mozhi source code.",
+  "engines": { "node": ">=20" },
   "scripts": {
+    "start": "node server.js",
     "test": "node --test"
   }
 }
