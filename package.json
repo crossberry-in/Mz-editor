@@ -10,6 +10,10 @@
     "install:runtime": "node scripts/install-mozhi.cjs",
     "prestart": "npm run install:runtime",
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "build:sandbox-template": "node scripts/build-e2b-template.cjs"
+  },
+  "dependencies": {
+    "e2b": "2.68.0"
   }
 }
