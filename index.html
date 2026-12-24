@@ -20,19 +20,19 @@
 echo(20 + 22)</textarea></div>
 <div class="pane"><div class="panehead">PROGRAM OUTPUT <div class="status"><i class="dot" id="dot"></i><span id="status">Ready</span></div></div><pre id="output" class="terminal empty">Press “Run code” to execute your .mz program.</pre><div class="meta"><span>HTTP <b id="http">—</b></span><span>TIME <b id="duration">—</b></span><span>EXIT CODE <b id="exit">—</b></span></div></div>
 </div>
-<p class="note">Execution requires a configured isolated Mozhi runner. Source code is sent to the backend; runtime credentials are never exposed in this page.</p>
+<p class="note">Runs on the hosted Mozhi v3.18.1 runtime. Each run has a temporary working directory, a 15-second time limit and a 256 KiB output cap.</p>
 </section>
 <footer class="footer">© <span id="year"></span> Mz-editor · Powered by Mozhi</footer></main>
 <script>
 const $=id=>document.getElementById(id);$("year").textContent=new Date().getFullYear();
-const sample='echo("Hello from Mozhi")\\necho(20 + 22)';
+const sample='echo("Hello from Mozhi")\necho(20 + 22)';
 $("example").onclick=()=>{$("code").value=sample;$("output").textContent="Example loaded. Press Run code to execute.";$("output").classList.add("empty");$("status").textContent="Ready";$("dot").className="dot";};
 $("clear").onclick=()=>{$("code").value="";$("output").textContent="Editor cleared.";$("output").classList.add("empty");$("status").textContent="Ready";$("dot").className="dot";$("http").textContent="—";$("duration").textContent="—";$("exit").textContent="—";};
 $("code").addEventListener("keydown",e=>{if(e.key==="Tab"){e.preventDefault();const a=e.target,s=a.selectionStart,en=a.selectionEnd;a.value=a.value.slice(0,s)+"    "+a.value.slice(en);a.selectionStart=a.selectionEnd=s+4;}if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){$("run").click();}});
 $("run").onclick=async()=>{const source=$("code").value;if(!source.trim()){$("output").textContent="Write some Mozhi code first.";$("output").classList.remove("empty");return;}
 const btn=$("run"),start=performance.now();btn.disabled=true;btn.textContent="Running…";$("status").textContent="Executing";$("dot").className="dot";$("output").classList.remove("empty");$("output").textContent="Sending source to Mozhi runner…";$("http").textContent="…";$("duration").textContent="…";$("exit").textContent="…";
 try{const res=await fetch("/api/mz/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:source,filename:"main.mz"})});let data;try{data=await res.json();}catch{data={success:false,message:"Server returned an invalid response."};}
-$("http").textContent=String(res.status);$("duration").textContent=Math.round(performance.now()-start)+" ms";const stdout=typeof data.stdout==="string"?data.stdout:"";const stderr=typeof data.stderr==="string"?data.stderr:"";$("output").textContent=[stdout,stderr].filter(Boolean).join("\\n")||data.message||data.error||"No output.";if(data.exit_code!==undefined)$("exit").textContent=String(data.exit_code);$("status").textContent=res.ok&&data.success?"Completed":"Run failed";$("dot").className="dot "+(res.ok&&data.success?"ok":"bad");}
+$("http").textContent=String(res.status);$("duration").textContent=Math.round(performance.now()-start)+" ms";const stdout=typeof data.stdout==="string"?data.stdout:"";const stderr=typeof data.stderr==="string"?data.stderr:"";$("output").textContent=[stdout,stderr].filter(Boolean).join("\n")||data.message||data.error||"No output.";if(data.exit_code!==undefined)$("exit").textContent=String(data.exit_code);$("status").textContent=res.ok&&data.success?"Completed":"Run failed";$("dot").className="dot "+(res.ok&&data.success?"ok":"bad");}
 catch(e){$("http").textContent="Network error";$("duration").textContent=Math.round(performance.now()-start)+" ms";$("output").textContent=String(e);$("status").textContent="Connection failed";$("dot").className="dot bad";}
 finally{btn.disabled=false;btn.textContent="▶ Run code";}};
 </script></body></html>
