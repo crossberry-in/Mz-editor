@@ -1,0 +1,21 @@
+name: Build Mozhi E2B Sandbox Template
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-template:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Build pinned Mozhi sandbox template
+        run: npm run build:sandbox-template
+        env:
+          E2B_API_KEY: ${{ secrets.E2B_API_KEY }}
