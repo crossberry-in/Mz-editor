@@ -1,16 +1,16 @@
 "use strict";
 
-const { Template, defaultBuildLogger } = require("e2b");
-
 const VERSION = "3.18.1";
 const ASSET = "mozhi-interpreter-linux-x86_64";
 const ALIAS = "mozhi-v3-18-1";
 
-const template = Template()
-  .fromBaseImage()
-  .aptInstall(["curl", "ca-certificates", "jq", "python3"])
-  .copy("./sandbox/runner.py", "/tmp/mz-sandbox-runner.py")
-  .runCmd(`set -eu
+async function main() {
+  const { Template, defaultBuildLogger } = await import("e2b");
+  const template = Template()
+    .fromBaseImage()
+    .aptInstall(["curl", "ca-certificates", "jq", "python3"])
+    .copy("./sandbox/runner.py", "/tmp/mz-sandbox-runner.py")
+    .runCmd(`set -eu
 curl -fsSL --retry 3 "https://api.github.com/repos/crossberry-in/mozhi-doc/releases/tags/v${VERSION}" -o /tmp/mozhi-release.json
 url="$(jq -er '.assets[] | select(.name == "${ASSET}") | .browser_download_url' /tmp/mozhi-release.json)"
 digest="$(jq -er '.assets[] | select(.name == "${ASSET}") | .digest // empty' /tmp/mozhi-release.json)"
@@ -22,17 +22,16 @@ chmod 0555 /usr/local/bin/mozhi-interpreter
 /usr/local/bin/mozhi-interpreter --version | grep -F "${VERSION}"
 rm -f /tmp/mozhi-release.json /tmp/mz-sandbox-runner.py`, { user: "root" });
 
-async function main() {
   await Template.build(template, {
     alias: ALIAS,
     cpuCount: 1,
     memoryMB: 1024,
     onBuildLogs: defaultBuildLogger()
   });
-  process.stdout.write("Built E2B template " + ALIAS + " for Mozhi v" + VERSION + ".\\n");
+  process.stdout.write("Built E2B template " + ALIAS + " for Mozhi v" + VERSION + ".\n");
 }
 
 main().catch(error => {
-  process.stderr.write("E2B template build failed: " + error.message + "\\n");
+  process.stderr.write("E2B template build failed: " + error.message + "\n");
   process.exitCode = 1;
 });
