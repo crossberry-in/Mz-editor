@@ -30,6 +30,13 @@ async function main() {
   if (!assetName) throw new Error("Unsupported server architecture: " + process.arch);
 
   fs.mkdirSync(path.dirname(destination), { recursive: true });
+  try {
+    const installed = await execFileAsync(destination, ["--version"], { timeout: 10000, maxBuffer: 1024 * 1024 });
+    if (((installed.stdout || "") + (installed.stderr || "")).includes(VERSION)) {
+      process.stdout.write("Mozhi interpreter v" + VERSION + " is already installed.\\n");
+      return;
+    }
+  } catch {}
   const release = await getJson("https://api.github.com/repos/" + REPOSITORY + "/releases/tags/v" + VERSION);
   const asset = (release.assets || []).find(item => item.name === assetName);
   if (!asset || !asset.browser_download_url) throw new Error("Pinned Mozhi v" + VERSION + " asset not found: " + assetName);
