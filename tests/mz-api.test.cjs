@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { handleMzApi, buildMessages } = require("../api/mz/_handler.cjs");
+const { handleMzApi, buildMessages } = require("../lib/mz-api.cjs");
 
 function response() {
   return {
