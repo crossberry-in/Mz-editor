@@ -24,25 +24,29 @@ function request(method, body) {
 }
 
 test("GET is rejected and advertises POST", async () => {
-  const req = request("GET");
   const res = response();
-  await handleRun(req, res);
+  await handleRun(request("GET"), res);
   assert.equal(res.statusCode, 405);
   assert.equal(res.headers.Allow, "POST");
 });
 
 test("empty source is rejected", async () => {
-  const req = request("POST", { code: "  " });
   const res = response();
-  await handleRun(req, res);
+  await handleRun(request("POST", { code: "  " }), res);
   assert.equal(res.statusCode, 400);
   assert.equal(JSON.parse(res.body).error, "code_required");
 });
 
 test("source exceeding the byte limit is rejected", async () => {
-  const req = request("POST", { code: "x".repeat(64 * 1024 + 1) });
   const res = response();
-  await handleRun(req, res);
+  await handleRun(request("POST", { code: "x".repeat(64 * 1024 + 1) }), res);
   assert.equal(res.statusCode, 413);
   assert.equal(JSON.parse(res.body).error, "code_too_large");
+});
+
+test("valid source fails closed while an isolated sandbox is unavailable", async () => {
+  const res = response();
+  await handleRun(request("POST", { code: 'echo("hello")' }), res);
+  assert.equal(res.statusCode, 503);
+  assert.equal(JSON.parse(res.body).error, "sandbox_unavailable");
 });
