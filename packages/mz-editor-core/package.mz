@@ -73,3 +73,7 @@ pub fn suggestions_for(prefix, language) {
 pub fn filter_prefix(words, prefix) {
     return autocomplete.filter_prefix(words, prefix)
 }
+
+pub fn adjust_range(from_off, to_off, ch_from, ch_to, ins_len) {
+    return utils.adjust_range(from_off, to_off, ch_from, ch_to, ins_len)
+}

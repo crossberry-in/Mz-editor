@@ -288,3 +288,209 @@ test("minimap: built, toggled by setMinimap, bracket colors rendered", () => {
   assert.equal(editor.isMinimapEnabled(), true);
   editor.destroy();
 });
+
+/* ---- CM5-parity layer (Phase 1 + 2) ---- */
+
+test("change events carry change objects; changes batches inside operation()", () => {
+  const editor = CodeEditor.create({ element: "#a", value: "one" });
+  const seen = [];
+  const batches = [];
+  editor.on("change", (value, obj, ed) => seen.push({ value: value, obj: obj, same: ed === editor }));
+  editor.on("changes", (batch) => batches.push(batch));
+  editor.setValue("hello");
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].value, "hello");
+  assert.equal(seen[0].obj.origin, "setValue");
+  assert.deepEqual(seen[0].obj.text, ["hello"]);
+  assert.equal(seen[0].same, true);
+  assert.equal(batches.length, 1);
+  assert.equal(batches[0][0].origin, "setValue");
+
+  batches.length = 0;
+  editor.operation((ed) => {
+    ed.replaceRange("A", { line: 1, column: 1 });
+    ed.replaceRange("B", { line: 1, column: 2 });
+  });
+  assert.equal(editor.getValue(), "ABhello");
+  assert.equal(batches.length, 1, "one batched changes event per operation");
+  assert.equal(batches[0].length, 2);
+  editor.destroy();
+});
+
+test("beforeChange can cancel and transform programmatic and typed edits", () => {
+  const editor = CodeEditor.create({ element: "#a", value: "ab" });
+  editor.on("beforeChange", (obj) => {
+    const txt = obj.text.join("\n");
+    if (txt.indexOf("BAD") >= 0) obj.cancel = true;
+    else if (txt === "x") obj.text = ["y"];
+  });
+  editor.replaceRange("BAD", { line: 1, column: 3 });
+  assert.equal(editor.getValue(), "ab", "cancelled programmatic edit");
+  editor.replaceRange("x", { line: 1, column: 3 });
+  assert.equal(editor.getValue(), "aby", "transformed programmatic edit");
+
+  const ta = editor.textarea;
+  editor.setValue("aby");
+  ta.value = "abyBAD";
+  ta.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  assert.equal(editor.getValue(), "aby", "cancelled typed edit restored");
+  ta.value = "abyx";
+  ta.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  assert.equal(editor.getValue(), "abyy", "transformed typed edit");
+  editor.destroy();
+});
+
+test("replaceRange accepts MZ Pos {line, column} and CM5-style {line, ch}", () => {
+  const editor = CodeEditor.create({ element: "#a", value: "hello world" });
+  editor.replaceRange("there", { line: 1, column: 7 }, { line: 1, column: 12 });
+  assert.equal(editor.getValue(), "hello there");
+  editor.replaceRange("!", { line: 1, ch: 11 });
+  assert.equal(editor.getValue(), "hello there!");
+  editor.destroy();
+});
+
+test("extraKeys and addKeyMap: function bindings, string commands, named commands", () => {
+  const editor = CodeEditor.create({
+    element: "#a", value: "one\ntwo\nthree",
+    extraKeys: { "Ctrl-Alt-R": (ed) => ed.setValue("bound") }
+  });
+  keydown(editor.textarea, "r", { ctrlKey: true, altKey: true });
+  assert.equal(editor.getValue(), "bound");
+
+  editor.setValue("one\ntwo\nthree");
+  editor.setCursorPosition(1, 1);
+  editor.addKeyMap({ "Ctrl-Alt-D": "deleteLine" });
+  keydown(editor.textarea, "d", { ctrlKey: true, altKey: true });
+  assert.ok(editor.getValue().indexOf("one") < 0, "deleteLine removed first line: " + editor.getValue());
+
+  editor.setValue("hello world");
+  editor.setCursorPosition(1, 12);
+  editor.addKeyMap({ "Ctrl-Alt-Left": "goWordLeft" });
+  keydown(editor.textarea, "ArrowLeft", { ctrlKey: true, altKey: true });
+  assert.equal(editor.textarea.selectionStart, 6);
+  editor.destroy();
+});
+
+test("overwrite mode replaces characters and emits overwriteToggle", () => {
+  const editor = CodeEditor.create({
+    element: "#a", value: "ab",
+    extraKeys: { "Ctrl-Alt-O": "toggleOverwrite" }
+  });
+  let toggles = 0;
+  editor.on("overwriteToggle", (on) => { toggles++; assert.equal(on, true); });
+  keydown(editor.textarea, "o", { ctrlKey: true, altKey: true });
+  assert.equal(toggles, 1);
+  editor.setCursorPosition(1, 1);
+  keydown(editor.textarea, "x");
+  assert.equal(editor.getValue(), "xb");
+  editor.destroy();
+});
+
+test("gutter markers render and gutterClick fires", () => {
+  const editor = CodeEditor.create({ element: "#a", value: "a\nb\nc" });
+  editor.setGutterMarker(2, "lineNumbers", "my-dot");
+  const slot = editor._gutterInner.children[1].querySelector(".mz-gutter-marker");
+  assert.ok(slot.className.indexOf("my-dot") >= 0);
+  assert.notEqual(slot.style.display, "none");
+
+  let clicked = null;
+  editor.on("gutterClick", (p) => { clicked = p; });
+  editor._gutterInner.children[2].dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+  assert.deepEqual(clicked, { line: 3, gutterId: "lineNumbers" });
+
+  editor.clearGutterMarker(2);
+  const slot2 = editor._gutterInner.children[1].querySelector(".mz-gutter-marker");
+  assert.equal(slot2.style.display, "none");
+  editor.destroy();
+});
+
+test("markText and setBookmark track edits", () => {
+  const editor = CodeEditor.create({ element: "#a", value: "abcdef" });
+  const mark = editor.markText({ line: 1, column: 2 }, { line: 1, column: 5 }, { className: "mz-test-mark" });
+  assert.deepEqual(mark.find().from, { line: 1, column: 2 });
+  assert.ok(editor._markersInner.innerHTML.indexOf("mz-test-mark") >= 0);
+  editor.replaceRange("XX", { line: 1, column: 1 });
+  assert.deepEqual(mark.find().from, { line: 1, column: 4 });
+  assert.deepEqual(mark.find().to, { line: 1, column: 7 });
+  mark.clear();
+  assert.equal(editor._markersInner.innerHTML, "");
+
+  editor.setValue("one\ntwo\nthree");
+  const bm = editor.setBookmark({ line: 3, column: 2 });
+  assert.deepEqual(bm.find(), { line: 3, column: 2 });
+  editor.replaceRange("", { line: 1, column: 1 }, { line: 2, column: 1 });
+  assert.deepEqual(bm.find(), { line: 2, column: 2 });
+  bm.clear();
+  editor.destroy();
+});
+
+test("placeholder and rulers render; trailing whitespace highlights", () => {
+  const editor = CodeEditor.create({
+    element: "#a", value: "", placeholder: "Type here", rulers: [4, 8],
+    trailingWhitespace: true
+  });
+  assert.equal(editor._placeholderEl.hidden, false);
+  assert.equal(editor._placeholderEl.textContent, "Type here");
+  assert.equal(editor._rulersEl.childNodes.length, 2);
+  editor.setValue("x  ");
+  assert.equal(editor._placeholderEl.hidden, true);
+  assert.ok(editor._code.innerHTML.indexOf("mz-tw") >= 0);
+  editor.destroy();
+});
+
+test("linters render squiggles and gutter dots; clearLints removes them", async () => {
+  const editor = CodeEditor.create({ element: "#a", value: "good", lintDelay: 5 });
+  editor.registerLinter((code) => code.indexOf("bad") >= 0
+    ? [{ from: { line: 1, column: 1 }, to: { line: 1, column: 4 }, message: "no bad", severity: "error" }]
+    : []);
+  editor.setValue("bad word");
+  await new Promise((r) => setTimeout(r, 40));
+  assert.ok(editor._markersInner.innerHTML.indexOf("mz-lint-error") >= 0, "squiggle marker rendered");
+  const slot = editor._gutterInner.children[0].querySelector(".mz-gutter-marker");
+  assert.ok(slot.innerHTML.indexOf("mz-lint-dot-error") >= 0, "gutter dot rendered");
+  editor.clearLints();
+  assert.ok(editor._markersInner.innerHTML.indexOf("mz-lint") < 0);
+  editor.destroy();
+});
+
+test("global linter via CodeEditor.registerLinter (language-scoped)", async () => {
+  assert.equal(typeof CodeEditor.registerLinter, "function");
+  CodeEditor.registerLinter(
+    () => [{ from: { line: 1, column: 1 }, to: { line: 1, column: 2 }, message: "g", severity: "warning" }],
+    "paritylang"
+  );
+  const editor = CodeEditor.create({ element: "#b", language: "paritylang", value: "x", lintDelay: 5 });
+  editor.replaceRange("y", { line: 1, column: 2 });
+  await new Promise((r) => setTimeout(r, 40));
+  assert.ok(editor._markersInner.innerHTML.indexOf("mz-lint-warning") >= 0);
+  editor.destroy();
+});
+
+test("isClean / markClean track saved state", () => {
+  const editor = CodeEditor.create({ element: "#a", value: "a" });
+  assert.equal(editor.isClean(), true);
+  editor.replaceRange("b", { line: 1, column: 2 });
+  assert.equal(editor.isClean(), false);
+  editor.markClean();
+  assert.equal(editor.isClean(), true);
+  editor.setValue("fresh");
+  assert.equal(editor.isClean(), true, "setValue marks clean");
+  editor.destroy();
+});
+
+test("getSearchCursor and CodeEditor.highlight", () => {
+  const editor = CodeEditor.create({ element: "#a", value: "foo bar foo" });
+  const cur = editor.getSearchCursor("foo");
+  assert.equal(cur.findNext(), true);
+  assert.deepEqual(cur.from(), { line: 1, column: 1 });
+  assert.deepEqual(cur.to(), { line: 1, column: 4 });
+  assert.equal(cur.findNext(), true);
+  assert.deepEqual(cur.from(), { line: 1, column: 9 });
+  editor.destroy();
+
+  const js = CodeEditor.highlight("const x = 1;", "javascript");
+  assert.ok(js.indexOf("tok-keyword") >= 0);
+  const html = CodeEditor.highlight("<b>hi</b>", "html");
+  assert.ok(html.indexOf("tok-tag") >= 0);
+  assert.ok(html.indexOf("&lt;") >= 0);
+});

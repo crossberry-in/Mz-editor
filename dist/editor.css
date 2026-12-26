@@ -278,6 +278,26 @@
   pointer-events: none;
 }
 
+/* CM5-parity layers: markers, rulers, placeholder, gutter markers, lint */
+.mz-markers { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.mz-markers-inner { position: absolute; inset: 0; will-change: transform; }
+.mz-marker { position: absolute; border-radius: 2px; background: rgba(109, 158, 235, .16); }
+.mz-mark-custom { background: rgba(250, 204, 21, .22); }
+.mz-bookmark-visual { background: transparent; border-left: 3px solid var(--mz-accent); border-radius: 0; }
+.mz-lint { background: transparent; border-radius: 0; border-bottom: 2px solid rgba(255, 99, 99, .8); }
+.mz-lint-warning { border-bottom-color: rgba(255, 197, 66, .9); }
+.mz-lint-info { border-bottom-color: rgba(109, 158, 235, .85); }
+.mz-rulers { position: absolute; inset: 0; overflow: hidden; pointer-events: none; will-change: transform; }
+.mz-ruler { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--mz-border); opacity: .6; }
+.mz-placeholder { position: absolute; top: 12px; left: 14px; color: var(--mz-muted); pointer-events: none; white-space: pre-wrap; }
+.mz-tw { background: rgba(255, 90, 90, .30); border-radius: 2px; }
+.mz-gutter-line { position: relative; }
+.mz-gutter-marker { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; }
+.mz-lint-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.mz-lint-dot-error { background: #ff6363; }
+.mz-lint-dot-warning { background: #ffc542; }
+.mz-lint-dot-info { background: #6d9eeb; }
+
 /* MZ Editor — themes & syntax token colors.
    Token classes are emitted by the renderer: .tok-keyword, .tok-string, ... */
 
@@ -360,3 +380,57 @@
 .mz-editor[data-theme="contrast"] .tok-punctuation { color: #e5e5e5; }
 .mz-editor[data-theme="contrast"] .tok-declaration { color: #fca5a5; }
 .mz-editor[data-theme="contrast"] .tok-value { color: #ffffff; }
+
+/* ---------- Monokai ---------- */
+.mz-editor[data-theme="monokai"] {
+  --mz-bg: #272822;
+  --mz-panel: #1e1f1a;
+  --mz-border: #49483e;
+  --mz-text: #f8f8f2;
+  --mz-muted: #75715e;
+  --mz-accent: #a6e22e;
+  --mz-active-line: rgba(166, 226, 46, .08);
+  --mz-gutter-bg: #2e2f28;
+  color-scheme: dark;
+}
+.mz-editor[data-theme="monokai"] .tok-keyword { color: #f92672; }
+.mz-editor[data-theme="monokai"] .tok-string { color: #e6db74; }
+.mz-editor[data-theme="monokai"] .tok-number { color: #ae81ff; }
+.mz-editor[data-theme="monokai"] .tok-comment { color: #75715e; font-style: italic; }
+.mz-editor[data-theme="monokai"] .tok-function { color: #66d9ef; }
+.mz-editor[data-theme="monokai"] .tok-tag { color: #f92672; }
+.mz-editor[data-theme="monokai"] .tok-attribute { color: #a6e22e; }
+.mz-editor[data-theme="monokai"] .tok-property { color: #a6e22e; }
+.mz-editor[data-theme="monokai"] .tok-selector { color: #a6e22e; }
+.mz-editor[data-theme="monokai"] .tok-operator { color: #f92672; }
+.mz-editor[data-theme="monokai"] .tok-punctuation { color: #f8f8f2; }
+.mz-editor[data-theme="monokai"] .tok-declaration { color: #f92672; }
+.mz-editor[data-theme="monokai"] .tok-value { color: #f8f8f2; }
+
+/* ---------- Solarized (light) ---------- */
+.mz-editor[data-theme="solarized"] {
+  --mz-bg: #fdf6e3;
+  --mz-panel: #eee8d5;
+  --mz-border: #93a1a1;
+  --mz-text: #657b83;
+  --mz-muted: #93a1a1;
+  --mz-accent: #268bd2;
+  --mz-active-line: rgba(38, 139, 210, .08);
+  --mz-gutter-bg: #eee8d5;
+  --mz-match: rgba(181, 137, 0, .30);
+  --mz-match-current: rgba(220, 50, 47, .30);
+  color-scheme: light;
+}
+.mz-editor[data-theme="solarized"] .tok-keyword { color: #859900; }
+.mz-editor[data-theme="solarized"] .tok-string { color: #2aa198; }
+.mz-editor[data-theme="solarized"] .tok-number { color: #d33682; }
+.mz-editor[data-theme="solarized"] .tok-comment { color: #93a1a1; font-style: italic; }
+.mz-editor[data-theme="solarized"] .tok-function { color: #268bd2; }
+.mz-editor[data-theme="solarized"] .tok-tag { color: #268bd2; }
+.mz-editor[data-theme="solarized"] .tok-attribute { color: #b58900; }
+.mz-editor[data-theme="solarized"] .tok-property { color: #b58900; }
+.mz-editor[data-theme="solarized"] .tok-selector { color: #268bd2; }
+.mz-editor[data-theme="solarized"] .tok-operator { color: #859900; }
+.mz-editor[data-theme="solarized"] .tok-punctuation { color: #657b83; }
+.mz-editor[data-theme="solarized"] .tok-declaration { color: #268bd2; }
+.mz-editor[data-theme="solarized"] .tok-value { color: #657b83; }

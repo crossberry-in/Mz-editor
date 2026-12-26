@@ -10,11 +10,11 @@ GitHub Pages site (source: [`docs/`](docs/)): **https://crossberry-in.github.io/
 
 ## Quick start (jsDelivr CDN)
 
-After a tagged GitHub release (e.g. `v1.0.0`):
+After a tagged GitHub release (e.g. `v1.1.0`):
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v1.0.0/dist/editor.min.css">
-<script src="https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v1.0.0/dist/editor.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v1.1.0/dist/editor.min.css">
+<script src="https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v1.1.0/dist/editor.min.js"></script>
 
 <div id="editor"></div>
 <script>
@@ -53,11 +53,13 @@ Recompute on every release — the hashes change with the code. Release steps be
 - Find & replace (match count, next/previous, replace one/all, case-sensitive toggle)
 - Sandboxed live preview (see [Preview security](#preview-security)), debounced, edit-only/split modes
 - `Ctrl/⌘+S` download, copy-to-clipboard, read-only mode, fullscreen mode, dynamic resizing
-- Events (`change`, `save`, `ready`, `cursorChange`) and a language-extension API
+- Events (`change` with CodeMirror-style change objects, `beforeChange` cancel/transform, batched `changes`, `save`, `ready`, `cursorChange`, `gutterClick`, `optionChange`) and a language-extension API
 - **Autocomplete** (`Ctrl+Space` or while typing): context-aware suggestions for HTML (tags/attributes), CSS (properties/values), JavaScript & Mozhi (keywords, built-ins, members like `console.`), JSON (keys/values), and document-word completion for plain text — with snippets and `Tab` tab-stop navigation
 - **Auto-close** brackets, quotes and HTML tags, skip-over closers, pair-split on Enter, pair-delete on Backspace
 - **Command palette** (`Ctrl+Shift+P`, `commandPalette` option): format document, duplicate/delete/move lines, case transforms, theme cycling, go-to-line, and extensible custom commands (`CodeEditor.registerCommand`)
 - **Bracket colorization** by nesting depth, **minimap** with click/drag scrolling (`minimap` option / `setMinimap()`), go-to-line (`Ctrl+Shift+P` → "Go to Line…")
+- **CodeMirror-parity APIs**: `operation()` transaction batching, `replaceRange()`, edit-tracking `markText()`/`setBookmark()`, gutter markers + `gutterClick`, `extraKeys`/`addKeyMap()` with CM5-style named commands (`goWordLeft`, `killLine`, `transposeChars`, `toggleOverwrite`…), stateful `getSearchCursor()`, headless `CodeEditor.highlight()`, and a `registerLinter()` diagnostics API (squiggles + gutter dots)
+- Mixed-mode HTML (JavaScript completion/highlighting inside `<script>`, CSS inside `<style>`), `placeholder`/`rulers`/`trailingWhitespace`/`maxHighlightLength` options, and `monokai` + `solarized` themes
 
 ### Keyboard shortcuts
 
@@ -92,7 +94,13 @@ const editor = CodeEditor.create({
   readOnly: false,
   showStatusBar: true,
   toolbar: false,         // built-in toolbar (auto-enabled when preview: true)
-  height: null            // e.g. 480 or "60vh"; default fills the parent
+  height: null,            // e.g. 480 or "60vh"; default fills the parent
+  placeholder: null,        // text shown while empty
+  rulers: null,             // e.g. [80]
+  trailingWhitespace: false,
+  extraKeys: null,          // { "Ctrl-Alt-R": fn(editor) | "commandName" }
+  maxHighlightLength: 0,    // >0: long lines render unhighlighted
+  lintDelay: 400            // ms debounce for linters
 });
 
 editor.getValue();
@@ -227,16 +235,18 @@ Modern evergreen browsers (current Chrome/Edge/Firefox/Safari). The library targ
 2. `npm run build && npm test` — all green (Mozhi parts verified where a compiler exists: `./scripts/verify-mozhi.sh`).
 3. Commit, then tag and publish:
    ```sh
-   git tag v1.0.0
-   git push origin v1.0.0
-   gh release create v1.0.0 dist/editor.js dist/editor.min.js dist/editor.css dist/editor.min.css --title "MZ Editor v1.0.0" --notes "…"
+   git tag v1.1.0
+   git push origin v1.1.0
+   gh release create v1.1.0 dist/editor.js dist/editor.min.js dist/editor.css dist/editor.min.css --title "MZ Editor v1.1.0" --notes "…"
    ```
 4. Publish SRI hashes / `SHA256SUMS` for the four dist files in the release notes (commands above).
-5. jsDelivr serves `https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v1.0.0/…` automatically from the tag (first fetch may take a moment; purge via jsDelivr's API if you re-tag).
+5. jsDelivr serves `https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v1.1.0/…` automatically from the tag (first fetch may take a moment; purge via jsDelivr's API if you re-tag).
 
 ## Roadmap / extensibility
 
 Designed to grow without breaking the API: Python/TypeScript/XML tokenizers (`registerLanguage`), autocomplete, code folding, multiple tabs, diff viewer, minimap, lint integration, a plugin system, custom themes (CSS-only today), collaborative editing, and mobile improvements. Language tokenizers are registry-based so new languages never require editing the core editor.
+
+A full comparison against CodeMirror 5 — architecture, feature gaps, and a phased upgrade roadmap that keeps MZ Editor lightweight — lives in [UPGRADE-ANALYSIS.md](UPGRADE-ANALYSIS.md).
 
 ## License
 

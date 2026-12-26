@@ -18,7 +18,7 @@
       <a href="api.html" class="active">API Reference</a>
     </nav>
     <div class="nav-right">
-      <span class="version-badge">v1.0.0</span>
+      <span class="version-badge">v1.1.0</span>
       <a class="btn small" href="https://github.com/crossberry-in/Mz-editor" target="_blank" rel="noreferrer">GitHub ↗</a>
     </div>
   </div>
@@ -58,7 +58,7 @@
       <tbody>
         <tr><td><code class="inline">element</code></td><td>— (required)</td><td>Selector, element, or existing <code class="inline">&lt;textarea&gt;</code>. The host should have an explicit height (the editor fills it; minimum height 180px).</td></tr>
         <tr><td><code class="inline">language</code></td><td><code class="inline">"html"</code></td><td>Initial highlighting language. Unknown names render as plain text.</td></tr>
-        <tr><td><code class="inline">theme</code></td><td><code class="inline">"dark"</code></td><td><code class="inline">dark</code> | <code class="inline">light</code> | <code class="inline">contrast</code>, or any custom <code class="inline">[data-theme="…"]</code> palette you add in CSS.</td></tr>
+        <tr><td><code class="inline">theme</code></td><td><code class="inline">"dark"</code></td><td><code class="inline">dark</code> | <code class="inline">light</code> | <code class="inline">contrast</code> | <code class="inline">monokai</code> | <code class="inline">solarized</code>, or any custom <code class="inline">[data-theme="…"]</code> palette you add in CSS.</td></tr>
         <tr><td><code class="inline">value</code></td><td><code class="inline">""</code></td><td>Initial content. Falls back to the adopted textarea's value, then the host's text content.</td></tr>
         <tr><td><code class="inline">preview</code></td><td><code class="inline">false</code></td><td>Show the sandboxed preview pane (also enables the built-in toolbar).</td></tr>
         <tr><td><code class="inline">previewMode</code></td><td><code class="inline">"split"</code></td><td><code class="inline">"split"</code> shows editor + preview; <code class="inline">"edit"</code> hides the preview (updates pause).</td></tr>
@@ -73,6 +73,12 @@
         <tr><td><code class="inline">bracketColorization</code></td><td><code class="inline">true</code></td><td>Rainbow depth colors for brackets in the highlight overlay.</td></tr>
         <tr><td><code class="inline">minimap</code></td><td><code class="inline">false</code></td><td>Show the code minimap strip (click/drag to scroll). Toggle anytime with <code class="inline">setMinimap()</code>.</td></tr>
         <tr><td><code class="inline">commandPalette</code></td><td><code class="inline">true</code></td><td>Enable the <kbd>Ctrl+Shift+P</kbd> command palette (format, line operations, theme, goto line…).</td></tr>
+        <tr><td><code class="inline">placeholder</code></td><td><code class="inline">null</code></td><td>Text shown while the editor is empty.</td></tr>
+        <tr><td><code class="inline">rulers</code></td><td><code class="inline">null</code></td><td>Array of column positions for vertical guide lines, e.g. <code class="inline">[80]</code>.</td></tr>
+        <tr><td><code class="inline">trailingWhitespace</code></td><td><code class="inline">false</code></td><td>Highlight trailing whitespace at line ends.</td></tr>
+        <tr><td><code class="inline">extraKeys</code></td><td><code class="inline">null</code></td><td>Custom key bindings: <code class="inline">{"Ctrl-Alt-R": fn(editor) | "commandName"}</code>. Return <code class="inline">false</code> from a function to let the key fall through. See also <code class="inline">addKeyMap()</code>.</td></tr>
+        <tr><td><code class="inline">maxHighlightLength</code></td><td><code class="inline">0</code></td><td>When &gt; 0, lines longer than this many characters render unhighlighted (performance guard for minified files).</td></tr>
+        <tr><td><code class="inline">lintDelay</code></td><td><code class="inline">400</code></td><td>Debounce in ms before registered linters run after an edit.</td></tr>
         <tr><td><code class="inline">height</code></td><td><code class="inline">null</code></td><td>CSS height for the editor wrapper (number = px). Default: fill parent.</td></tr>
       </tbody>
     </table>
@@ -106,6 +112,16 @@
         <tr><td><code class="inline">setMinimap(bool) / isMinimapEnabled()</code></td><td>editor / boolean</td><td>Show/hide the minimap strip at runtime.</td></tr>
         <tr><td><code class="inline">openCommandPalette() / closeCommandPalette()</code></td><td>editor</td><td>Open/close the <kbd>Ctrl+Shift+P</kbd> command palette programmatically.</td></tr>
         <tr><td><code class="inline">registerCommand(def)</code> (instance)</td><td>editor</td><td>Add a command to this editor's palette: <code class="inline">{id?, label, shortcut?, detail?, run(editor)}</code>. Global version: <code class="inline">CodeEditor.registerCommand(def)</code>.</td></tr>
+        <tr><td><code class="inline">operation(fn)</code></td><td>fn result</td><td>Batch several edits: per-edit <code class="inline">change</code> events fire immediately, but the batched <code class="inline">changes</code> event and final render happen once when <code class="inline">fn</code> returns.</td></tr>
+        <tr><td><code class="inline">replaceRange(text, from, to?, origin?)</code></td><td>editor</td><td>Replace the range between two MZ positions <code class="inline">{line, column}</code> (1-based; <code class="inline">{line, ch}</code> accepted) without breaking undo. No-op when read-only or cancelled via <code class="inline">beforeChange</code>.</td></tr>
+        <tr><td><code class="inline">markText(from, to, {className})</code></td><td>marker handle</td><td>Highlight a range that tracks edits. Handle: <code class="inline">find() -&gt; {from, to}</code>, <code class="inline">clear()</code>.</td></tr>
+        <tr><td><code class="inline">setBookmark(pos, {className}?)</code></td><td>bookmark handle</td><td>Anchored position that tracks edits. Handle: <code class="inline">find() -&gt; pos</code>, <code class="inline">clear()</code>.</td></tr>
+        <tr><td><code class="inline">setGutterMarker(line, gutterId, value) / clearGutterMarker(line?, gutterId?)</code></td><td>editor</td><td>Show a CSS class or element in the gutter for a line (breakpoints, diagnostics). <code class="inline">value: null</code> clears one slot.</td></tr>
+        <tr><td><code class="inline">getSearchCursor(query, fromPos?, options?)</code></td><td>cursor</td><td>Stateful search cursor: <code class="inline">findNext()</code>/<code class="inline">findPrevious()</code>, <code class="inline">from()</code>/<code class="inline">to()</code> (MZ Pos), <code class="inline">offsets()</code>, <code class="inline">matchCount()</code>. String or RegExp queries.</td></tr>
+        <tr><td><code class="inline">addKeyMap(map)</code></td><td>editor</td><td>Add/override key bindings at runtime (same shape as the <code class="inline">extraKeys</code> option). String values name a palette command, an alias (<code class="inline">"formatDocument"</code>, <code class="inline">"deleteLine"</code>…), or a CM5-style named command (<code class="inline">"goWordLeft"</code>, <code class="inline">"killLine"</code>, <code class="inline">"transposeChars"</code>, <code class="inline">"toggleOverwrite"</code>…).</td></tr>
+        <tr><td><code class="inline">registerLinter(fn) / clearLints()</code></td><td>editor</td><td>Register a linter <code class="inline">fn(code, language) -&gt; [{from, to, message, severity}]</code> (severity: <code class="inline">error|warning|info</code>). Diagnostics render as squiggles + gutter dots. Global: <code class="inline">CodeEditor.registerLinter(fn, language?)</code>.</td></tr>
+        <tr><td><code class="inline">isClean() / markClean()</code></td><td>boolean / editor</td><td>Whether the content equals the last clean snapshot (construction and <code class="inline">setValue</code> mark clean).</td></tr>
+        <tr><td><code class="inline">CodeEditor.highlight(code, language)</code> (static)</td><td>string</td><td>Headless highlighting: escaped HTML with <code class="inline">tok-*</code> spans for docs/blogs.</td></tr>
         <tr><td><code class="inline">on(event, callback)</code></td><td>editor</td><td>Subscribe. See Events below.</td></tr>
         <tr><td><code class="inline">off(event, callback?)</code></td><td>editor</td><td>Unsubscribe one handler, or all for the event.</td></tr>
         <tr><td><code class="inline">destroy()</code></td><td>editor</td><td>Remove listeners/DOM; restores an adopted textarea with its current value.</td></tr>
@@ -121,9 +137,14 @@
       <thead><tr><th>Event</th><th>Payload</th><th>When</th></tr></thead>
       <tbody>
         <tr><td><code class="inline">"ready"</code></td><td>editor instance</td><td>Shortly after <code class="inline">create()</code> returns (deferred so listeners attached immediately still receive it).</td></tr>
-        <tr><td><code class="inline">"change"</code></td><td>new value (string)</td><td>On userinput and programmatic <code class="inline">setValue()</code>.</td></tr>
+        <tr><td><code class="inline">"change"</code></td><td>new value (string), change object, editor</td><td>On every accepted edit. Handlers receive <code class="inline">(value, changeObj, editor)</code> where changeObj is <code class="inline">{from, to, text, removed, origin, fromOffset, toOffset}</code> (MZ Pos 1-based; origin: <code class="inline">input|delete|paste|drop|undo|redo|api|setValue</code>).</td></tr>
         <tr><td><code class="inline">"save"</code></td><td>value (string)</td><td>On <code class="inline">download()</code>, including <kbd>Ctrl/⌘+S</kbd>.</td></tr>
         <tr><td><code class="inline">"cursorChange"</code></td><td>{line, column, offset}</td><td>On cursor movement and selection changes.</td></tr>
+        <tr><td><code class="inline">"beforeChange"</code></td><td>change object (mutable)</td><td>Fired before an edit lands. Set <code class="inline">obj.cancel = true</code> to reject it (typed edits are restored), or rewrite <code class="inline">obj.text</code> (array of lines) to transform it.</td></tr>
+        <tr><td><code class="inline">"changes"</code></td><td>[changeObj…]</td><td>Batched change objects: one per edit normally, one batch per <code class="inline">operation()</code>.</td></tr>
+        <tr><td><code class="inline">"gutterClick"</code></td><td>{line, gutterId}</td><td>When a gutter line is clicked.</td></tr>
+        <tr><td><code class="inline">"optionChange"</code></td><td>{option, value}</td><td>From <code class="inline">setTheme/setLanguage/setReadOnly/setMinimap</code>.</td></tr>
+        <tr><td><code class="inline">"overwriteToggle"</code></td><td>boolean</td><td>When overwrite mode is toggled (palette command or <code class="inline">"toggleOverwrite"</code> key binding).</td></tr>
       </tbody>
     </table>
     </div>

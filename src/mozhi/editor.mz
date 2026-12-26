@@ -7,7 +7,7 @@ pub fn supported_languages() {
 }
 
 pub fn supported_themes() {
-    return ["dark", "light", "contrast"]
+    return ["dark", "light", "contrast", "monokai", "solarized"]
 }
 
 pub fn default_config() {

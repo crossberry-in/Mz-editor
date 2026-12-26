@@ -14,6 +14,9 @@ function getLanguageDefinition(name) {
 /* Global command-palette registry: CodeEditor.registerCommand(def). */
 var MZ_GLOBAL_COMMANDS = [];
 
+/* Global linter registry: CodeEditor.registerLinter(fn, language?). */
+var MZ_GLOBAL_LINTERS = [];
+
 function listLanguages() {
   var names = ["html", "css", "javascript", "mozhi", "json"];
   Object.keys(MZ_LANGUAGE_REGISTRY).forEach(function (name) {
@@ -23,7 +26,7 @@ function listLanguages() {
 }
 
 var CodeEditor = {
-  version: "1.0.0",
+  version: "1.1.0",
 
   /*
    * CodeEditor.create({
@@ -39,7 +42,13 @@ var CodeEditor = {
    *   readOnly: false,
    *   showStatusBar: true,
    *   toolbar: false,          // built-in toolbar (auto-enabled when preview)
-   *   height: null             // e.g. 480 or "480px"; default fills the parent
+   *   height: null,            // e.g. 480 or "480px"; default fills the parent
+   *   placeholder: null,       // text shown while empty
+   *   rulers: null,            // e.g. [80] vertical guides
+   *   trailingWhitespace: false,
+   *   extraKeys: null,         // { "Ctrl-Alt-R": fn(editor) | "commandName" }
+   *   maxHighlightLength: 0,   // >0: long lines render unhighlighted
+   *   lintDelay: 400           // ms debounce for linters
    * })
    */
   create: function (options) {
@@ -83,6 +92,23 @@ var CodeEditor = {
     return CodeEditor;
   },
 
+  /* Register a linter for every editor (optionally only one language):
+     fn(code, language) -> [{from, to, message, severity}] with MZ Pos
+     {line, column}. See editor.registerLinter for details. */
+  registerLinter: function (fn, language) {
+    if (typeof fn !== "function") {
+      throw new TypeError("CodeEditor.registerLinter: fn must be a function");
+    }
+    MZ_GLOBAL_LINTERS.push({ fn: fn, language: language ? String(language).toLowerCase() : null });
+    return CodeEditor;
+  },
+
+  /* Headless highlighting (CM5 runmode analogue): returns escaped HTML with
+     tok-* spans for embedding in documentation pages. */
+  highlight: function (code, language) {
+    return renderHighlighted(String(code == null ? "" : code), language || "plaintext", {});
+  },
+
   /* Internal helpers, exposed for tests and advanced integrations.
      Not part of the stable public API. */
   _internals: {
@@ -113,6 +139,15 @@ var CodeEditor = {
     transformSelectionCase: transformSelectionCase,
     formatDocument: formatDocument,
     bracketDepthMap: bracketDepthMap,
+    computeChange: computeChange,
+    adjustRangeOffsets: adjustRangeOffsets,
+    createSearchCursor: createSearchCursor,
+    htmlRegionAt: htmlRegionAt,
+    htmlMixedRegions: htmlMixedRegions,
+    wordLeftOffset: wordLeftOffset,
+    wordRightOffset: wordRightOffset,
+    groupLeftOffset: groupLeftOffset,
+    groupRightOffset: groupRightOffset,
     tokenizeHtml: tokenizeHtml,
     tokenizeCss: tokenizeCss,
     tokenizeJson: tokenizeJson,

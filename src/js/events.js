@@ -246,10 +246,11 @@ MzEditor.prototype.replaceAll = function () {
 };
 
 MzEditor.prototype._afterEdit = function () {
+  this._reconcileValueChange("api");
   this._renderGutter();
   this._renderHighlight();
   this._syncCursor(false);
-  this._emit("change", this.getValue());
+  this._flushChanges();
   if (this.options.preview) this._schedulePreview();
 };
 
@@ -259,12 +260,14 @@ MzEditor.prototype._bindEvents = function () {
   var self = this;
   var ta = this.textarea;
 
-  this._on(ta, "input", function () {
+  this._on(ta, "input", function (e) {
     self._snippetStops = null;
+    var origin = e && e.inputType ? self._originFromInputType(e.inputType) : "input";
+    self._reconcileValueChange(origin);
     if (self._search.open) self._refreshMatches(false);
     else self._renderHighlight();
     self._syncCursor(false);
-    self._emit("change", self.getValue());
+    self._flushChanges();
     if (self.options.preview) self._schedulePreview();
     self._updateAutocomplete(false);
   });
@@ -274,6 +277,19 @@ MzEditor.prototype._bindEvents = function () {
   this._on(ta, "click", function () { self._syncCursor(true); });
   this._on(ta, "focus", function () { self._syncCursor(true); });
   this._on(ta, "select", function () { self._syncCursor(true); });
+  if (this._gutterInner) {
+    this._on(this._gutterInner, "click", function (e) {
+      var node = e.target && e.target.closest ? e.target.closest(".mz-gutter-line") : null;
+      var line = 0;
+      if (node) {
+        var kids = self._gutterInner.children;
+        for (var gi = 0; gi < kids.length; gi++) {
+          if (kids[gi] === node) { line = gi + 1; break; }
+        }
+      }
+      if (line > 0) self._emit("gutterClick", { line: line, gutterId: "lineNumbers" }, self);
+    });
+  }
 
   this._on(document, "fullscreenchange", function () {
     self._lineHeightPxCache = 0;
@@ -295,6 +311,7 @@ MzEditor.prototype._bindEvents = function () {
     if (e.key === "Tab" && !e.shiftKey && self._snippetStops) {
       if (self._tabSnippetForward()) { e.preventDefault(); return; }
     }
+    if (self._dispatchExtraKey(e)) return;
     if (mod && e.key === " " && self.options.autocomplete) {
       e.preventDefault(); self._updateAutocomplete(true); return;
     }
@@ -321,6 +338,16 @@ MzEditor.prototype._bindEvents = function () {
     if (e.key === ">" && self._handleAutoCloseKey(e, ta, start, end)) return;
     if (MZ_PAIRS[e.key] || MZ_PAIR_CLOSERS[e.key]) {
       if (self._handleAutoCloseKey(e, ta, start, end)) return;
+    }
+
+    if (self._overwrite && !mod && !e.altKey && e.key.length === 1 && start === end && !ta.readOnly) {
+      var och = ta.value[start];
+      if (och && och !== "\n") {
+        e.preventDefault();
+        self._replaceRange(start, start + 1, e.key, start + 1, start + 1);
+        self._afterEdit();
+        return;
+      }
     }
 
     if (e.key === "Tab") {
@@ -752,6 +779,230 @@ MzEditor.prototype.registerCommand = function (definition) {
   return this;
 };
 
+/* ---------------- key bindings & named commands (CM5 parity) ----------------
+   extraKeys / addKeyMap bind combos like "Ctrl-Alt-R" to a function fn(editor)
+   (return false to let the event fall through) or to a command name string
+   (palette command id, alias, or CM5-style named command below). */
+
+MzEditor.prototype._normalizeKeyName = function (key) {
+  if (key == null) return "";
+  var k = String(key);
+  if (k.length === 1) return k.toUpperCase();
+  var low = k.toLowerCase();
+  if (low === "space" || low === "spacebar") return "Space";
+  if (low === "esc" || low === "escape") return "Esc";
+  if (low === "arrowup" || low === "up") return "Up";
+  if (low === "arrowdown" || low === "down") return "Down";
+  if (low === "arrowleft" || low === "left") return "Left";
+  if (low === "arrowright" || low === "right") return "Right";
+  if (low === "return" || low === "enter") return "Enter";
+  if (low === "del" || low === "delete") return "Delete";
+  if (low === "pgup" || low === "pageup") return "PageUp";
+  if (low === "pgdn" || low === "pagedown") return "PageDown";
+  if (low === "backspace") return "Backspace";
+  return k.charAt(0).toUpperCase() + k.slice(1);
+};
+
+MzEditor.prototype._normalizeCombo = function (combo) {
+  var comboStr = String(combo);
+  var parts = comboStr.indexOf("+") >= 0 ? comboStr.split("+") : comboStr.split("-");
+  var ctrl = false, alt = false, shift = false, key = "";
+  for (var i = 0; i < parts.length; i++) {
+    var p = parts[i].trim().toLowerCase();
+    if (!p) continue;
+    if (p === "ctrl" || p === "control" || p === "cmd" || p === "meta" || p === "mod") ctrl = true;
+    else if (p === "alt" || p === "option") alt = true;
+    else if (p === "shift") shift = true;
+    else key = parts[i].trim();
+  }
+  var out = [];
+  if (ctrl) out.push("Ctrl");
+  if (alt) out.push("Alt");
+  if (shift) out.push("Shift");
+  out.push(this._normalizeKeyName(key));
+  return out.join("+");
+};
+
+MzEditor.prototype._comboFromEvent = function (e) {
+  if (!e || !e.key || e.key === "Dead" || e.key === "Unidentified") return null;
+  var out = [];
+  if (e.ctrlKey || e.metaKey) out.push("Ctrl");
+  if (e.altKey) out.push("Alt");
+  if (e.shiftKey) out.push("Shift");
+  var key = this._normalizeKeyName(e.key === " " ? "Space" : e.key);
+  if (!key) return null;
+  out.push(key);
+  return out.join("+");
+};
+
+MzEditor.prototype._loadKeyBindings = function (map) {
+  if (!map || typeof map !== "object") return;
+  for (var combo in map) {
+    if (Object.prototype.hasOwnProperty.call(map, combo)) {
+      this._keyBindings[this._normalizeCombo(combo)] = map[combo];
+    }
+  }
+};
+
+/* Add or override key bindings ({combo: fn(editor)|"commandName"}). */
+MzEditor.prototype.addKeyMap = function (map) {
+  this._loadKeyBindings(map);
+  return this;
+};
+
+MzEditor.prototype._dispatchExtraKey = function (e) {
+  var combo = this._comboFromEvent(e);
+  if (!combo || !Object.prototype.hasOwnProperty.call(this._keyBindings, combo)) return false;
+  var binding = this._keyBindings[combo];
+  if (typeof binding === "function") {
+    var result = binding(this);
+    if (result === false) return false;
+    e.preventDefault();
+    return true;
+  }
+  if (typeof binding === "string" && this._runCommandByName(binding)) {
+    e.preventDefault();
+    return true;
+  }
+  return false;
+};
+
+MzEditor.prototype._runCommandByName = function (name) {
+  var aliases = {
+    formatDocument: "format", duplicateLine: "duplicate-line", deleteLine: "delete-line",
+    moveLineUp: "move-line-up", moveLineDown: "move-line-down",
+    uppercaseSelection: "upper-case", lowercaseSelection: "lower-case",
+    goToLine: "goto-line", toggleTheme: "toggle-theme", toggleMinimap: "toggle-minimap",
+    toggleReadOnly: "toggle-readonly", togglePreview: "toggle-preview",
+    selectAll: "select-all", copyAll: "copy-all", downloadFile: "download"
+  };
+  var target = aliases[name] || name;
+  var named = this._namedCommands();
+  if (named[target]) { named[target](); return true; }
+  if (named[name]) { named[name](); return true; }
+  var commands = this._allCommands();
+  for (var i = 0; i < commands.length; i++) {
+    if (commands[i].id === target || commands[i].id === name) {
+      commands[i].run(this);
+      return true;
+    }
+  }
+  return false;
+};
+
+/* CM5-style named commands (usable from extraKeys/addKeyMap string bindings).
+   Movement/deletion uses the pure offset helpers in renderer.js. */
+MzEditor.prototype._namedCommands = function () {
+  var self = this;
+  function moveTo(fn) {
+    return function () {
+      var ta = self.textarea;
+      var off = fn(ta.value, ta.selectionStart || 0);
+      ta.selectionStart = ta.selectionEnd = off;
+      self._syncCursor(true);
+    };
+  }
+  function delRange(fn) {
+    return function () {
+      var ta = self.textarea;
+      if (ta.readOnly) return;
+      var s = ta.selectionStart || 0, e = ta.selectionEnd || 0;
+      var r = fn(ta.value, s, e);
+      if (r[0] === r[1] && s === e) return;
+      self._replaceRange(r[0], r[1], "", r[0], r[0]);
+      self._afterEdit();
+    };
+  }
+  function lineStartOf(text, off) {
+    var lc = offsetToLineCol(text, off);
+    return lineColToOffset(text, lc.line, 1);
+  }
+  return {
+    goLineLeft: moveTo(function (t, s) { return Math.max(0, s - 1); }),
+    goCharLeft: moveTo(function (t, s) { return Math.max(0, s - 1); }),
+    goLineRight: moveTo(function (t, s) { return Math.min(t.length, s + 1); }),
+    goCharRight: moveTo(function (t, s) { return Math.min(t.length, s + 1); }),
+    goLineStart: moveTo(function (t, s) { return lineStartOf(t, s); }),
+    goLineStartSmart: moveTo(function (t, s) {
+      var ls = lineStartOf(t, s);
+      var nl = t.indexOf("\n", ls);
+      var lineText = t.slice(ls, nl < 0 ? t.length : nl);
+      var fnws = ls + leadingIndent(lineText).length;
+      return s > fnws ? fnws : ls;
+    }),
+    goLineEnd: moveTo(function (t, s) {
+      var le = t.indexOf("\n", s);
+      return le < 0 ? t.length : le;
+    }),
+    goWordLeft: moveTo(function (t, s) { return wordLeftOffset(t, s); }),
+    goWordRight: moveTo(function (t, s) { return wordRightOffset(t, s); }),
+    goGroupLeft: moveTo(function (t, s) { return groupLeftOffset(t, s); }),
+    goGroupRight: moveTo(function (t, s) { return groupRightOffset(t, s); }),
+    delWordBefore: delRange(function (t, s, e) { return s !== e ? [s, e] : [wordLeftOffset(t, s), s]; }),
+    delWordAfter: delRange(function (t, s, e) { return s !== e ? [s, e] : [s, wordRightOffset(t, s)]; }),
+    delGroupBefore: delRange(function (t, s, e) { return s !== e ? [s, e] : [groupLeftOffset(t, s), s]; }),
+    delGroupAfter: delRange(function (t, s, e) { return s !== e ? [s, e] : [s, groupRightOffset(t, s)]; }),
+    killLine: delRange(function (t, s, e) {
+      if (s !== e) return [s, e];
+      var le = t.indexOf("\n", s);
+      if (le < 0) le = t.length;
+      if (s < le) return [s, le];
+      return s < t.length ? [s, s + 1] : [s, s];
+    }),
+    transposeChars: function () {
+      var ta = self.textarea;
+      if (ta.readOnly) return;
+      var t = ta.value, s = ta.selectionStart || 0;
+      if ((ta.selectionEnd || 0) !== s || t.length < 2) return;
+      var a, b, caret;
+      if (s >= t.length) {
+        if (s === 0 || t[s - 1] === "\n") return;
+        a = s - 2; b = s; caret = s;
+      } else {
+        if (s === 0 || t[s - 1] === "\n" || t[s] === "\n") return;
+        a = s - 1; b = s + 1; caret = s + 1;
+      }
+      if (a < 0) return;
+      self._replaceRange(a, b, t.charAt(b - 1) + t.charAt(a), caret, caret);
+      self._afterEdit();
+    },
+    openLine: function () {
+      var ta = self.textarea;
+      if (ta.readOnly) return;
+      var t = ta.value, s = ta.selectionStart || 0;
+      var le = t.indexOf("\n", s);
+      if (le < 0) le = t.length;
+      self._replaceRange(le, le, "\n", s, ta.selectionEnd || s);
+      self._afterEdit();
+    },
+    newlineAndIndent: function () {
+      var ta = self.textarea;
+      if (ta.readOnly) return;
+      var t = ta.value, s = ta.selectionStart || 0, e = ta.selectionEnd || 0;
+      var ls = lineStartOf(t, s);
+      var ins = "\n" + leadingIndent(t.slice(ls, s));
+      self._replaceRange(s, e, ins, s + ins.length, s + ins.length);
+      self._afterEdit();
+    },
+    indentMore: function () { self._indentCommand(false); },
+    indentLess: function () { self._indentCommand(true); },
+    toggleOverwrite: function () {
+      self._overwrite = !self._overwrite;
+      self._emit("overwriteToggle", self._overwrite, self);
+    }
+  };
+};
+
+MzEditor.prototype._indentCommand = function (dedent) {
+  var ta = this.textarea;
+  if (ta.readOnly) return;
+  var res = applyIndentToSelection(ta.value, ta.selectionStart || 0, ta.selectionEnd || 0, this.options.tabSize, dedent);
+  if (res.text !== ta.value) {
+    this._replaceRange(0, ta.value.length, res.text, res.start, res.end);
+    this._afterEdit();
+  }
+};
+
 MzEditor.prototype._builtinCommands = function () {
   var self = this;
   function cmd(id, label, shortcut, run, detail) {
@@ -771,9 +1022,13 @@ MzEditor.prototype._builtinCommands = function () {
     cmd("toggle-preview", "Toggle Preview Pane", "", function () {
       if (self.previewFrame) self.setPreviewMode(self.getPreviewMode() === "split" ? "edit" : "split");
     }),
-    cmd("toggle-theme", "Cycle Theme (Dark/Light/Contrast)", "", function () {
-      var themes = ["dark", "light", "contrast"];
+    cmd("toggle-theme", "Cycle Theme", "", function () {
+      var themes = ["dark", "light", "contrast", "monokai", "solarized"];
       self.setTheme(themes[(themes.indexOf(self.theme) + 1) % themes.length]);
+    }),
+    cmd("toggle-overwrite", "Toggle Overwrite Mode", "", function () {
+      self._overwrite = !self._overwrite;
+      self._emit("overwriteToggle", self._overwrite, self);
     }),
     cmd("toggle-minimap", "Toggle Minimap", "", function () { self.setMinimap(!self.options.minimap); }),
     cmd("toggle-readonly", "Toggle Read-Only", "", function () { self.setReadOnly(!self.options.readOnly); }),

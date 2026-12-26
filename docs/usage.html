@@ -18,7 +18,7 @@
       <a href="api.html">API Reference</a>
     </nav>
     <div class="nav-right">
-      <span class="version-badge">v1.0.0</span>
+      <span class="version-badge">v1.1.0</span>
       <a class="btn small" href="https://github.com/crossberry-in/Mz-editor" target="_blank" rel="noreferrer">GitHub ↗</a>
     </div>
   </div>
@@ -27,11 +27,11 @@
 <main class="wrap">
   <section class="block">
     <h2>1. Via jsDelivr CDN (recommended)</h2>
-    <p class="sub">Pin a release version. The files are served from the GitHub tag, so <code class="inline">@v1.0.0</code> is immutable.</p>
+    <p class="sub">Pin a release version. The files are served from the GitHub tag, so <code class="inline">@v1.1.0</code> is immutable.</p>
     <div class="copy-wrap">
       <button type="button" class="btn small copy-btn" data-copy-target="cdn-code">Copy</button>
-      <pre class="code"><code id="cdn-code">&lt;link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v1.0.0/dist/editor.min.css"&gt;
-&lt;script src="https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v1.0.0/dist/editor.min.js"&gt;&lt;/script&gt;
+      <pre class="code"><code id="cdn-code">&lt;link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v1.1.0/dist/editor.min.css"&gt;
+&lt;script src="https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v1.1.0/dist/editor.min.js"&gt;&lt;/script&gt;
 
 &lt;div id="editor" style="height:420px"&gt;&lt;/div&gt;
 &lt;script&gt;
@@ -114,6 +114,40 @@ CodeEditor.registerCommand({ label: "My global command", run: () =&gt; { /* ... 
     shades brackets by nesting depth. The <strong>minimap</strong> (<code class="inline">minimap</code>, default <code class="inline">false</code>) shows a
     bird's-eye strip of the whole file — click or drag it to scroll, or toggle it anytime with <code class="inline">editor.setMinimap(true)</code>.
     Go-to-line lives in the palette too: <kbd>Ctrl+Shift+P</kbd> → “Go to Line…” accepts <code class="inline">12</code> or <code class="inline">12:5</code> (line:column).</p>
+    <p class="sub"><strong>Mixed-mode HTML:</strong> inside an HTML document, <code class="inline">&lt;script&gt;</code> bodies are highlighted
+    and completed as JavaScript and <code class="inline">&lt;style&gt;</code> bodies as CSS. Two more themes are built in:
+    <code class="inline">monokai</code> and <code class="inline">solarized</code>.</p>
+    <p class="sub"><strong>Change pipeline (CodeMirror-style):</strong> every edit is reconciled into a change object
+    <code class="inline">{from, to, text, removed, origin}</code> (MZ positions are 1-based <code class="inline">{line, column}</code>).
+    Listen with <code class="inline">editor.on("change", (value, changeObj) =&gt; …)</code>, batch related edits with
+    <code class="inline">editor.operation(fn)</code> (single <code class="inline">"changes"</code> event), edit ranges directly with
+    <code class="inline">editor.replaceRange(text, from, to?, origin?)</code>, and intercept edits with
+    <code class="inline">"beforeChange"</code> — set <code class="inline">obj.cancel = true</code> to reject an edit or rewrite
+    <code class="inline">obj.text</code> to transform it:</p>
+    <div class="copy-wrap">
+      <button type="button" class="btn small copy-btn" data-copy-target="pipeline-code">Copy</button>
+      <pre class="code"><code id="pipeline-code">editor.on("beforeChange", (obj) =&gt; {
+  if (obj.text.join("\n").includes("TODO!")) obj.cancel = true;
+});
+editor.operation((ed) =&gt; {
+  ed.replaceRange("a", { line: 1, column: 1 });
+  ed.replaceRange("b", { line: 1, column: 2 });
+});</code></pre>
+    </div>
+    <p class="sub" style="margin-top:12px"><strong>Markers, bookmarks &amp; gutter:</strong> <code class="inline">markText(from, to, {className})</code>
+    highlights ranges that track edits, <code class="inline">setBookmark(pos)</code> anchors a position the same way, and
+    <code class="inline">setGutterMarker(line, gutterId, classNameOrElement)</code> paints breakpoint-style dots (line is 1-based).
+    Clicking the gutter emits <code class="inline">"gutterClick"</code> with <code class="inline">{line, gutterId}</code>.</p>
+    <p class="sub"><strong>Custom keys:</strong> bind any shortcut with the <code class="inline">extraKeys</code> option or
+    <code class="inline">editor.addKeyMap(map)</code> — values are a function <code class="inline">fn(editor)</code> (return <code class="inline">false</code> to pass the key through)
+    or a command name (<code class="inline">"formatDocument"</code>, <code class="inline">"deleteLine"</code>, <code class="inline">"goWordLeft"</code>, <code class="inline">"killLine"</code>,
+    <code class="inline">"transposeChars"</code>, <code class="inline">"toggleOverwrite"</code>…). <code class="inline">editor.getSearchCursor(query)</code> exposes a stateful
+    search cursor, and <code class="inline">CodeEditor.highlight(code, language)</code> renders highlighted HTML headlessly.</p>
+    <p class="sub"><strong>Linters:</strong> <code class="inline">editor.registerLinter(fn)</code> (or globally
+    <code class="inline">CodeEditor.registerLinter(fn, language?)</code>) runs <code class="inline">fn(code, language)</code> after edits (debounced by
+    <code class="inline">lintDelay</code>) expecting diagnostics <code class="inline">[{from, to, message, severity}]</code>; they render as squiggles plus
+    gutter dots. <code class="inline">editor.clearLints()</code> removes them. Also new: <code class="inline">placeholder</code>, <code class="inline">rulers: [80]</code>,
+    <code class="inline">trailingWhitespace</code>, and <code class="inline">maxHighlightLength</code> (skip highlighting very long lines).</p>
   </section>
 
   <section class="block">
