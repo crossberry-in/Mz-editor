@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MZ Editor — Basic CDN Example</title>
+<!--
+  Copy this file anywhere (e.g. your /pr/demo02.html). It works from any
+  folder because it loads MZ Editor from the jsDelivr CDN with absolute URLs.
+  Order matters:
+    1. editor.min.css in <head>
+    2. editor.min.js BEFORE your inline <script> that calls CodeEditor.create
+-->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v1.0.0/dist/editor.min.css">
+<style>
+  body { margin: 16px; font-family: system-ui, sans-serif; }
+  /* The host element needs a height; the editor fills its parent. */
+  #editor { height: 420px; }
+</style>
+</head>
+<body>
+<h1>MZ Editor basic example</h1>
+<div id="editor"></div>
+
+<!-- Library FIRST (no defer / type=module mismatch), then your code. -->
+<script src="https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v1.0.0/dist/editor.min.js"></script>
+<script>
+(function () {
+  "use strict";
+  if (typeof CodeEditor === "undefined") {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      "<p style=\"color:#c00\">Error: MZ Editor script did not load. " +
+      "Check the Network tab — editor.min.js must return HTTP 200.</p>"
+    );
+    return;
+  }
+  var editor = CodeEditor.create({
+    element: "#editor",
+    language: "html",
+    theme: "dark",
+    preview: true,
+    value: "<h1>Hello from MZ Editor</h1>\n<p>Edit me.</p>"
+  });
+  editor.on("change", function (value) {
+    console.log("changed, chars:", value.length);
+  });
+})();
+</script>
+</body>
+</html>
