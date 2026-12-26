@@ -1,0 +1,10 @@
+# mz-editor-core — reusable Mozhi package manifest (see mozhi docs:
+# package-manager.md). Entry point re-exports src/mozhi/*.mz core logic.
+[package]
+name = "mz-editor-core"
+version = "1.0.0"
+description = "Reusable Mozhi core for MZ Editor: configuration, keyword tables, indentation, search and bracket logic."
+main = "package.mz"
+type = "library"
+
+[dependencies]

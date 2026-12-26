@@ -1,0 +1,45 @@
+# editor.mz — MZ Editor configuration defaults (Mozhi-first core config).
+# Mirrors MZ_DEFAULTS in src/js/editor.js. Keep the two in sync when adding
+# options: this file is the canonical, reusable definition of the defaults.
+
+pub fn supported_languages() {
+    return ["html", "css", "javascript", "mozhi", "json"]
+}
+
+pub fn supported_themes() {
+    return ["dark", "light", "contrast"]
+}
+
+pub fn default_config() {
+    return {language: "html", theme: "dark", tab_size: 2,
+            line_numbers: true, preview: false, preview_delay: 400,
+            read_only: false}
+}
+
+# Merge user overrides over the defaults. Map iteration yields keys in
+# insertion order (documented Mozhi behaviour).
+pub fn config_with(overrides) {
+    let config = default_config()
+    for key in overrides {
+        config.set(key, overrides[key])
+    }
+    return config
+}
+
+pub fn is_supported_language(language) {
+    for candidate in supported_languages() {
+        if candidate == language {
+            return true
+        }
+    }
+    return false
+}
+
+pub fn is_supported_theme(theme) {
+    for candidate in supported_themes() {
+        if candidate == theme {
+            return true
+        }
+    }
+    return false
+}

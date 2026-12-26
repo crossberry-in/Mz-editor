@@ -1,0 +1,42 @@
+# search.mz — search helpers for MZ Editor.
+# Line/occurrence level logic in Mozhi (shared core); exact character
+# ranges for the editor are computed by findMatches in src/js/renderer.js.
+# Occurrence counting uses split(): N occurrences split text into N+1 parts.
+
+import utils from "utils.mz"
+
+fn normalized(text, case_sensitive) {
+    if case_sensitive {
+        return text
+    }
+    return text.lower()
+}
+
+pub fn count_occurrences(text, needle, case_sensitive) {
+    if needle.length() == 0 {
+        return 0
+    }
+    let haystack = normalized(text, case_sensitive)
+    let target = normalized(needle, case_sensitive)
+    let parts = haystack.split(target)
+    return parts.len() - 1
+}
+
+# 1-based line numbers whose text contains the needle.
+pub fn find_lines(text, needle, case_sensitive) {
+    let result = []
+    if needle.length() == 0 {
+        return result
+    }
+    let target = normalized(needle, case_sensitive)
+    let lines = utils.split_lines(text)
+    let line_number = 1
+    for line in lines {
+        let haystack = normalized(line, case_sensitive)
+        if haystack.contains(target) {
+            result.push(line_number)
+        }
+        line_number += 1
+    }
+    return result
+}

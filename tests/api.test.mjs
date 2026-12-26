@@ -1,0 +1,66 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { existsSync, readFileSync, statSync } from "node:fs";
+
+const require = createRequire(import.meta.url);
+const CodeEditor = require("../dist/editor.js");
+
+test("public API shape", () => {
+  assert.equal(typeof CodeEditor.create, "function");
+  assert.equal(typeof CodeEditor.registerLanguage, "function");
+  assert.equal(CodeEditor.version, "1.0.0");
+  assert.deepEqual(CodeEditor.languages(), ["html", "css", "javascript", "mozhi", "json"]);
+});
+
+test("create() fails clearly without a DOM or element", () => {
+  assert.throws(() => CodeEditor.create({}), /element|DOM/);
+  assert.throws(() => CodeEditor.create(), /element|DOM/);
+});
+
+test("registerLanguage validates input and custom tokenizers render", () => {
+  assert.throws(() => CodeEditor.registerLanguage("", { tokenizer: () => [] }), TypeError);
+  assert.throws(() => CodeEditor.registerLanguage("x", {}), TypeError);
+  CodeEditor.registerLanguage("todo-lang", {
+    tokenizer: (text) => [{ type: "keyword", text: "TODO" }, { type: "plain", text: text.slice(4) }],
+  });
+  assert.ok(CodeEditor.languages().includes("todo-lang"));
+  const toks = CodeEditor._internals.tokenize("TODO fix this", "todo-lang");
+  assert.equal(toks[0].type, "keyword");
+  const html = CodeEditor._internals.renderHighlighted("TODO fix", "todo-lang", {
+    customTokenizer: (text) => [{ type: "keyword", text: "TODO" }, { type: "plain", text: text.slice(4) }],
+  });
+  assert.ok(html.includes("tok-keyword"));
+});
+
+test("dist files exist, minified JS is smaller, themes are included", () => {
+  for (const f of ["dist/editor.js", "dist/editor.min.js", "dist/editor.css", "dist/editor.min.css"]) {
+    assert.ok(existsSync(new URL("../" + f, import.meta.url)), f + " missing — run npm run build");
+  }
+  const full = statSync(new URL("../dist/editor.js", import.meta.url)).size;
+  const min = statSync(new URL("../dist/editor.min.js", import.meta.url)).size;
+  assert.ok(min < full, `minified (${min}) should be smaller than full (${full})`);
+  const css = readFileSync(new URL("../dist/editor.css", import.meta.url), "utf8");
+  assert.ok(css.includes('[data-theme="dark"]'));
+  assert.ok(css.includes('[data-theme="light"]'));
+  assert.ok(css.includes(".tok-keyword"));
+});
+
+test("playground loads the shipped dist library (no dev server needed)", () => {
+  const page = readFileSync(new URL("../playground/index.html", import.meta.url), "utf8");
+  assert.ok(page.includes("../dist/editor.js"));
+  assert.ok(page.includes("../dist/editor.css"));
+  assert.ok(page.includes("CodeEditor.create"));
+});
+
+test("no preview sandbox ever grants same-origin in the shipped bundle", () => {
+  const dist = readFileSync(new URL("../dist/editor.js", import.meta.url), "utf8");
+  assert.ok(dist.includes('sandbox'), "preview sandbox attribute expected");
+  assert.ok(!/allow-scripts[^"']*allow-same-origin/.test(dist));
+  assert.ok(!/setAttribute\(["']sandbox["'],\s*["'][^"']*allow-same-origin/.test(dist));
+});
+
+test("library has no runtime dependencies in package.json", () => {
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.deepEqual(pkg.dependencies || {}, {});
+});
