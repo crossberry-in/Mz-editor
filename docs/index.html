@@ -66,6 +66,7 @@
         </select>
       </label>
       <label><input type="checkbox" id="ctl-preview" checked> Live preview</label>
+      <label><input type="checkbox" id="ctl-minimap" checked> Minimap</label>
       <span class="spacer"></span>
       <button type="button" id="ctl-reset">Reset</button>
       <button type="button" id="ctl-copy">Copy</button>
@@ -75,7 +76,7 @@
     <div id="demo-editor"></div>
     <div class="demo-error" id="demo-error" role="alert"></div>
     <p class="sub" style="margin-top:12px">
-      Shortcuts: <kbd>Ctrl/⌘+S</kbd> download · <kbd>Ctrl+F</kbd> find · <kbd>Ctrl+H</kbd> replace ·
+      Shortcuts: <kbd>Ctrl/⌘+S</kbd> download · <kbd>Ctrl+Space</kbd> autocomplete · <kbd>Ctrl+Shift+P</kbd> commands · <kbd>Ctrl+F</kbd> find · <kbd>Ctrl+H</kbd> replace ·
       <kbd>Tab</kbd> indent · <kbd>Shift+Tab</kbd> dedent · <kbd>Ctrl+/</kbd> comment · <kbd>Esc</kbd> close search
     </p>
   </section>
@@ -167,7 +168,8 @@ json: "{\n  \"name\": \"mz-editor\",\n  \"version\": \"1.0.0\",\n  \"language\":
     preview: true,
     previewDelay: 350,
     lineNumbers: true,
-    tabSize: 2
+    tabSize: 2,
+    minimap: true
   });
 
   var languageSelect = document.getElementById("ctl-language");
@@ -181,6 +183,9 @@ json: "{\n  \"name\": \"mz-editor\",\n  \"version\": \"1.0.0\",\n  \"language\":
   });
   document.getElementById("ctl-preview").addEventListener("change", function (e) {
     editor.setPreviewMode(e.target.checked ? "split" : "edit");
+  });
+  document.getElementById("ctl-minimap").addEventListener("change", function (e) {
+    editor.setMinimap(e.target.checked);
   });
   document.getElementById("ctl-reset").addEventListener("click", function () {
     editor.setValue(SAMPLES[editor.getLanguage()] || "");

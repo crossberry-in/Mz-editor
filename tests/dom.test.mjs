@@ -149,3 +149,142 @@ test("readOnly, clear, language and theme switching, fullscreen fallback", () =>
   assert.equal(editor.getValue(), "");
   editor.destroy();
 });
+
+test("autocomplete: opens, filters, accepts with Enter; Ctrl+Space forces open", () => {
+  const editor = CodeEditor.create({ element: "#a", language: "html", value: "<di" });
+  const ta = editor.textarea;
+  ta.focus();
+  ta.selectionStart = ta.selectionEnd = 3;
+  editor._updateAutocomplete(true);
+  assert.equal(editor._ac.open, true);
+  assert.ok(editor._ac.items.some((i) => i.label === "div"));
+  assert.equal(editor._acPopup.hidden, false);
+  keydown(ta, "Enter");
+  assert.equal(editor.getValue(), "<div");
+  assert.equal(editor._ac.open, false);
+
+  editor.setValue("");
+  ta.selectionStart = ta.selectionEnd = 0;
+  keydown(ta, " ", { ctrlKey: true });
+  assert.equal(editor._ac.open, true);
+  editor.destroy();
+});
+
+test("snippets: tab-stops cycle through placeholders to $0", () => {
+  const editor = CodeEditor.create({ element: "#a", language: "javascript", value: "fn" });
+  const ta = editor.textarea;
+  ta.focus();
+  ta.selectionStart = ta.selectionEnd = 2;
+  editor._updateAutocomplete(true);
+  const idx = editor._ac.items.findIndex((i) => i.kind === "snippet" && i.label === "fn");
+  assert.ok(idx >= 0, JSON.stringify(editor._ac.items.map((i) => i.label)));
+  editor._ac.index = idx;
+  editor._acceptAutocomplete();
+  assert.ok(editor.getValue().startsWith("function name(args)"));
+  assert.equal(ta.value.slice(ta.selectionStart, ta.selectionEnd), "name");
+  keydown(ta, "Tab");
+  assert.equal(ta.value.slice(ta.selectionStart, ta.selectionEnd), "args");
+  keydown(ta, "Tab");
+  assert.equal(ta.selectionStart, ta.selectionEnd);
+  assert.equal(ta.selectionStart, editor.getValue().indexOf("\n\t") + 2);
+  editor.destroy();
+});
+
+test("auto-close: brackets, quotes, skip-over, pair Enter/Backspace, HTML tags", () => {
+  const editor = CodeEditor.create({ element: "#a", language: "javascript", value: "" });
+  const ta = editor.textarea;
+  ta.focus();
+
+  ta.selectionStart = ta.selectionEnd = 0;
+  keydown(ta, "(");
+  assert.equal(editor.getValue(), "()");
+  assert.equal(ta.selectionStart, 1);
+  keydown(ta, ")");
+  assert.equal(editor.getValue(), "()");
+  assert.equal(ta.selectionStart, 2);
+
+  editor.setValue("");
+  ta.selectionStart = ta.selectionEnd = 0;
+  keydown(ta, '"');
+  assert.equal(editor.getValue(), '""');
+  assert.equal(ta.selectionStart, 1);
+
+  editor.setValue("{}");
+  ta.selectionStart = ta.selectionEnd = 1;
+  keydown(ta, "Enter");
+  assert.equal(editor.getValue(), "{\n  \n}");
+  assert.equal(ta.selectionStart, 4);
+
+  editor.setValue("()");
+  ta.selectionStart = ta.selectionEnd = 1;
+  keydown(ta, "Backspace");
+  assert.equal(editor.getValue(), "");
+  editor.destroy();
+
+  const html = CodeEditor.create({ element: "#a", language: "html", value: "<div" });
+  html.textarea.focus();
+  html.textarea.selectionStart = html.textarea.selectionEnd = 4;
+  keydown(html.textarea, ">");
+  assert.equal(html.getValue(), "<div></div>");
+  assert.equal(html.textarea.selectionStart, 5);
+  html.destroy();
+});
+
+test("line shortcuts: Ctrl+D duplicate, Alt+ArrowDown move", () => {
+  const editor = CodeEditor.create({ element: "#a", language: "javascript", value: "a\nb\nc" });
+  const ta = editor.textarea;
+  ta.focus();
+  ta.selectionStart = ta.selectionEnd = 0;
+  keydown(ta, "d", { ctrlKey: true });
+  assert.equal(editor.getValue(), "a\na\nb\nc");
+  editor.setValue("a\nb\nc");
+  ta.selectionStart = ta.selectionEnd = 0;
+  keydown(ta, "ArrowDown", { altKey: true });
+  assert.equal(editor.getValue(), "b\na\nc");
+  editor.destroy();
+});
+
+test("command palette: opens, filters, runs built-in and custom commands", () => {
+  let ran = 0;
+  CodeEditor.registerCommand({ label: "My Test Command", run: () => { ran++; } });
+  const editor = CodeEditor.create({ element: "#a", language: "javascript", value: "a\nb" });
+  editor.textarea.focus();
+  editor.openCommandPalette();
+  assert.equal(editor._paletteEl.hidden, false);
+  editor._paletteInput.value = "my test";
+  editor._paletteInput.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  assert.ok(editor._palette.filtered.some((c) => c.label === "My Test Command"));
+  keydown(editor._paletteInput, "Enter");
+  assert.equal(ran, 1);
+  assert.equal(editor._paletteEl.hidden, true);
+
+  editor.setCursorPosition(1, 1);
+  editor.openCommandPalette();
+  editor._paletteInput.value = "duplicate";
+  editor._paletteInput.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  keydown(editor._paletteInput, "Enter");
+  assert.equal(editor.getValue(), "a\na\nb");
+  editor.destroy();
+});
+
+test("go-to-line via search bar goto mode", () => {
+  const editor = CodeEditor.create({ element: "#a", value: "one\ntwo\nthree" });
+  editor.openSearch("goto");
+  editor._findInput.value = "2";
+  keydown(editor._findInput, "Enter");
+  assert.deepEqual(editor.getCursorPosition(), { line: 2, column: 1 });
+  editor.destroy();
+});
+
+test("minimap: built, toggled by setMinimap, bracket colors rendered", () => {
+  const editor = CodeEditor.create({ element: "#c", language: "javascript", value: "f(x)\nlet y = (1 + 2);", minimap: true });
+  assert.equal(editor.element.getAttribute("data-minimap"), "true");
+  assert.ok(editor._minimapCanvas);
+  assert.ok(editor._code.innerHTML.includes("mz-bracket-color-0"));
+  editor.setMinimap(false);
+  assert.equal(editor.element.getAttribute("data-minimap"), "false");
+  assert.equal(editor.isMinimapEnabled(), false);
+  editor.setMinimap(true);
+  assert.equal(editor.isMinimapEnabled(), true);
+  editor.destroy();
+});

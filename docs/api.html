@@ -68,6 +68,11 @@
         <tr><td><code class="inline">readOnly</code></td><td><code class="inline">false</code></td><td>Make the textarea read-only.</td></tr>
         <tr><td><code class="inline">showStatusBar</code></td><td><code class="inline">true</code></td><td>Ln/Col, line and character counts, language name.</td></tr>
         <tr><td><code class="inline">toolbar</code></td><td><code class="inline">false</code></td><td>Built-in toolbar (Refresh preview / Search / Copy / Fullscreen). Auto-enabled when <code class="inline">preview</code> is true.</td></tr>
+        <tr><td><code class="inline">autocomplete</code></td><td><code class="inline">true</code></td><td>IntelliSense-style completion popup while typing (also <kbd>Ctrl+Space</kbd>). Context-aware per language: HTML tags/attributes, CSS properties/values, JS/Mozhi members, JSON keys, and document words for plain text.</td></tr>
+        <tr><td><code class="inline">autoCloseBrackets</code></td><td><code class="inline">true</code></td><td>Auto-close brackets, quotes and HTML tags; skip over an existing closer; split <code class="inline">{}</code> pairs on Enter; delete pairs with Backspace.</td></tr>
+        <tr><td><code class="inline">bracketColorization</code></td><td><code class="inline">true</code></td><td>Rainbow depth colors for brackets in the highlight overlay.</td></tr>
+        <tr><td><code class="inline">minimap</code></td><td><code class="inline">false</code></td><td>Show the code minimap strip (click/drag to scroll). Toggle anytime with <code class="inline">setMinimap()</code>.</td></tr>
+        <tr><td><code class="inline">commandPalette</code></td><td><code class="inline">true</code></td><td>Enable the <kbd>Ctrl+Shift+P</kbd> command palette (format, line operations, theme, goto line…).</td></tr>
         <tr><td><code class="inline">height</code></td><td><code class="inline">null</code></td><td>CSS height for the editor wrapper (number = px). Default: fill parent.</td></tr>
       </tbody>
     </table>
@@ -98,6 +103,9 @@
         <tr><td><code class="inline">setPreviewMode(mode) / getPreviewMode()</code></td><td>editor / string</td><td><code class="inline">"split"</code> | <code class="inline">"edit"</code>.</td></tr>
         <tr><td><code class="inline">updatePreview()</code> (alias <code class="inline">refreshPreview()</code>)</td><td>editor</td><td>Re-run the preview immediately.</td></tr>
         <tr><td><code class="inline">toggleFullscreen() / isFullscreen()</code></td><td>editor / boolean</td><td>Fullscreen API with a CSS fallback.</td></tr>
+        <tr><td><code class="inline">setMinimap(bool) / isMinimapEnabled()</code></td><td>editor / boolean</td><td>Show/hide the minimap strip at runtime.</td></tr>
+        <tr><td><code class="inline">openCommandPalette() / closeCommandPalette()</code></td><td>editor</td><td>Open/close the <kbd>Ctrl+Shift+P</kbd> command palette programmatically.</td></tr>
+        <tr><td><code class="inline">registerCommand(def)</code> (instance)</td><td>editor</td><td>Add a command to this editor's palette: <code class="inline">{id?, label, shortcut?, detail?, run(editor)}</code>. Global version: <code class="inline">CodeEditor.registerCommand(def)</code>.</td></tr>
         <tr><td><code class="inline">on(event, callback)</code></td><td>editor</td><td>Subscribe. See Events below.</td></tr>
         <tr><td><code class="inline">off(event, callback?)</code></td><td>editor</td><td>Unsubscribe one handler, or all for the event.</td></tr>
         <tr><td><code class="inline">destroy()</code></td><td>editor</td><td>Remove listeners/DOM; restores an adopted textarea with its current value.</td></tr>
@@ -139,7 +147,13 @@ editor.on("ready", () =&gt; editor.focus());</code></pre>
         <tr><td><kbd>Ctrl+F</kbd> / <kbd>Ctrl+H</kbd></td><td>Open find / find &amp; replace</td></tr>
         <tr><td><kbd>Ctrl+G</kbd> / <kbd>Shift+Ctrl+G</kbd></td><td>Next / previous match</td></tr>
         <tr><td><kbd>Ctrl+/</kbd></td><td>Toggle line comment for the language</td></tr>
-        <tr><td><kbd>Esc</kbd></td><td>Close search bar (then exit fallback fullscreen)</td></tr>
+        <tr><td><kbd>Ctrl+Space</kbd></td><td>Force-open autocomplete at the cursor (it also opens automatically while typing)</td></tr>
+        <tr><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd>/<kbd>Tab</kbd> (in popup)</td><td>Navigate / accept an autocomplete suggestion; snippets cycle tab-stops with <kbd>Tab</kbd></td></tr>
+        <tr><td><kbd>Ctrl+Shift+P</kbd></td><td>Command palette (format, duplicate/delete/move lines, theme, goto line…)</td></tr>
+        <tr><td><kbd>Ctrl+D</kbd> / <kbd>Ctrl+Shift+K</kbd></td><td>Duplicate line / delete line</td></tr>
+        <tr><td><kbd>Alt+↑</kbd> / <kbd>Alt+↓</kbd></td><td>Move line(s) up / down</td></tr>
+        <tr><td><kbd>Ctrl+Shift+F</kbd></td><td>Format document (re-indent)</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Close autocomplete / command palette / search bar (then exit fallback fullscreen)</td></tr>
       </tbody>
     </table>
     </div>

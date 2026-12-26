@@ -88,6 +88,7 @@
       </select>
     </label>
     <label><input type="checkbox" id="ctl-preview" checked> Live preview</label>
+    <label><input type="checkbox" id="ctl-minimap" checked> Minimap</label>
     <span class="spacer"></span>
     <button type="button" id="ctl-reset">Reset</button>
     <button type="button" id="ctl-copy">Copy</button>
@@ -97,7 +98,7 @@
 
   <div id="editor-host"></div>
   <p class="hint">
-    Shortcuts: <kbd>Ctrl/⌘+S</kbd> download · <kbd>Ctrl+F</kbd> find · <kbd>Ctrl+H</kbd> replace ·
+    Shortcuts: <kbd>Ctrl/⌘+S</kbd> download · <kbd>Ctrl+Space</kbd> autocomplete · <kbd>Ctrl+Shift+P</kbd> commands · <kbd>Ctrl+F</kbd> find · <kbd>Ctrl+H</kbd> replace ·
     <kbd>Tab</kbd> indent · <kbd>Shift+Tab</kbd> dedent · <kbd>Ctrl+/</kbd> comment · <kbd>Esc</kbd> close search
   </p>
 
@@ -215,7 +216,8 @@
     preview: true,
     previewDelay: 350,
     lineNumbers: true,
-    tabSize: 2
+    tabSize: 2,
+    minimap: true
   });
 
   document.getElementById("version").textContent = "v" + CodeEditor.version;
@@ -243,6 +245,9 @@
   });
   document.getElementById("ctl-preview").addEventListener("change", function (e) {
     editor.setPreviewMode(e.target.checked ? "split" : "edit");
+  });
+  document.getElementById("ctl-minimap").addEventListener("change", function (e) {
+    editor.setMinimap(e.target.checked);
   });
   document.getElementById("ctl-reset").addEventListener("click", function () {
     editor.setValue(SAMPLES[editor.getLanguage()] || "");

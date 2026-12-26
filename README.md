@@ -54,6 +54,10 @@ Recompute on every release — the hashes change with the code. Release steps be
 - Sandboxed live preview (see [Preview security](#preview-security)), debounced, edit-only/split modes
 - `Ctrl/⌘+S` download, copy-to-clipboard, read-only mode, fullscreen mode, dynamic resizing
 - Events (`change`, `save`, `ready`, `cursorChange`) and a language-extension API
+- **Autocomplete** (`Ctrl+Space` or while typing): context-aware suggestions for HTML (tags/attributes), CSS (properties/values), JavaScript & Mozhi (keywords, built-ins, members like `console.`), JSON (keys/values), and document-word completion for plain text — with snippets and `Tab` tab-stop navigation
+- **Auto-close** brackets, quotes and HTML tags, skip-over closers, pair-split on Enter, pair-delete on Backspace
+- **Command palette** (`Ctrl+Shift+P`): format document, duplicate/delete/move lines, case transforms, theme cycling, go-to-line, and extensible custom commands (`CodeEditor.registerCommand`)
+- **Bracket colorization** by nesting depth, **minimap** with click/drag scrolling (`minimap` option / `setMinimap()`), go-to-line (`Ctrl+Shift+P` → "Go to Line…")
 
 ### Keyboard shortcuts
 
@@ -65,7 +69,12 @@ Recompute on every release — the hashes change with the code. Release steps be
 | `Ctrl+F` / `Ctrl+H` | Find / find & replace |
 | `Ctrl+G` (`Shift+Ctrl+G`) | Next / previous match |
 | `Ctrl+/` | Toggle line comment |
-| `Esc` | Close search / exit fallback fullscreen |
+| `Ctrl+Space` | Open autocomplete (also opens while typing; `↑`/`↓` + `Enter`/`Tab` to accept) |
+| `Ctrl+Shift+P` | Command palette (format, line ops, theme, go-to-line…) |
+| `Ctrl+D` / `Ctrl+Shift+K` | Duplicate line / delete line |
+| `Alt+↑` / `Alt+↓` | Move line(s) up / down |
+| `Ctrl+Shift+F` | Format document |
+| `Esc` | Close autocomplete / palette / search, exit fallback fullscreen |
 
 ## Public API
 
