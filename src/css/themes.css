@@ -1,0 +1,82 @@
+/* MZ Editor — themes & syntax token colors.
+   Token classes are emitted by the renderer: .tok-keyword, .tok-string, ... */
+
+/* ---------- Dark (default) ---------- */
+.mz-editor[data-theme="dark"] {
+  --mz-bg: #0f1115;
+  --mz-panel: #161a21;
+  --mz-border: #262d38;
+  --mz-text: #e6e9ee;
+  --mz-muted: #8b94a3;
+  --mz-accent: #6d9eeb;
+  --mz-active-line: rgba(109, 158, 235, .10);
+  --mz-gutter-bg: #12161d;
+  color-scheme: dark;
+}
+.mz-editor[data-theme="dark"] .tok-keyword { color: #c792ea; }
+.mz-editor[data-theme="dark"] .tok-string { color: #9ccc65; }
+.mz-editor[data-theme="dark"] .tok-number { color: #f78c6c; }
+.mz-editor[data-theme="dark"] .tok-comment { color: #7a8494; font-style: italic; }
+.mz-editor[data-theme="dark"] .tok-function { color: #82aaff; }
+.mz-editor[data-theme="dark"] .tok-tag { color: #f07178; }
+.mz-editor[data-theme="dark"] .tok-attribute { color: #ffcb6b; }
+.mz-editor[data-theme="dark"] .tok-property { color: #ffcb6b; }
+.mz-editor[data-theme="dark"] .tok-selector { color: #82aaff; }
+.mz-editor[data-theme="dark"] .tok-operator { color: #89ddff; }
+.mz-editor[data-theme="dark"] .tok-punctuation { color: #a6accd; }
+.mz-editor[data-theme="dark"] .tok-declaration { color: #f07178; }
+.mz-editor[data-theme="dark"] .tok-value { color: #e6e9ee; }
+
+/* ---------- Light ---------- */
+.mz-editor[data-theme="light"] {
+  --mz-bg: #ffffff;
+  --mz-panel: #f1f3f6;
+  --mz-border: #d5dbe3;
+  --mz-text: #1c2430;
+  --mz-muted: #68727f;
+  --mz-accent: #2563eb;
+  --mz-active-line: rgba(37, 99, 235, .07);
+  --mz-gutter-bg: #f7f8fa;
+  --mz-match: rgba(234, 179, 8, .35);
+  --mz-match-current: rgba(249, 115, 22, .35);
+  color-scheme: light;
+}
+.mz-editor[data-theme="light"] .tok-keyword { color: #7c3aed; }
+.mz-editor[data-theme="light"] .tok-string { color: #15803d; }
+.mz-editor[data-theme="light"] .tok-number { color: #c2410c; }
+.mz-editor[data-theme="light"] .tok-comment { color: #8a94a3; font-style: italic; }
+.mz-editor[data-theme="light"] .tok-function { color: #2563eb; }
+.mz-editor[data-theme="light"] .tok-tag { color: #dc2626; }
+.mz-editor[data-theme="light"] .tok-attribute { color: #b45309; }
+.mz-editor[data-theme="light"] .tok-property { color: #b45309; }
+.mz-editor[data-theme="light"] .tok-selector { color: #2563eb; }
+.mz-editor[data-theme="light"] .tok-operator { color: #0891b2; }
+.mz-editor[data-theme="light"] .tok-punctuation { color: #64748b; }
+.mz-editor[data-theme="light"] .tok-declaration { color: #dc2626; }
+.mz-editor[data-theme="light"] .tok-value { color: #1c2430; }
+
+/* ---------- High contrast ---------- */
+.mz-editor[data-theme="contrast"] {
+  --mz-bg: #000000;
+  --mz-panel: #0a0a0a;
+  --mz-border: #facc15;
+  --mz-text: #ffffff;
+  --mz-muted: #d4d4d4;
+  --mz-accent: #facc15;
+  --mz-active-line: rgba(250, 204, 21, .18);
+  --mz-gutter-bg: #000000;
+  color-scheme: dark;
+}
+.mz-editor[data-theme="contrast"] .tok-keyword { color: #f0abfc; }
+.mz-editor[data-theme="contrast"] .tok-string { color: #86efac; }
+.mz-editor[data-theme="contrast"] .tok-number { color: #fdba74; }
+.mz-editor[data-theme="contrast"] .tok-comment { color: #a3a3a3; font-style: italic; }
+.mz-editor[data-theme="contrast"] .tok-function { color: #93c5fd; }
+.mz-editor[data-theme="contrast"] .tok-tag { color: #fca5a5; }
+.mz-editor[data-theme="contrast"] .tok-attribute { color: #fde047; }
+.mz-editor[data-theme="contrast"] .tok-property { color: #fde047; }
+.mz-editor[data-theme="contrast"] .tok-selector { color: #93c5fd; }
+.mz-editor[data-theme="contrast"] .tok-operator { color: #67e8f9; }
+.mz-editor[data-theme="contrast"] .tok-punctuation { color: #e5e5e5; }
+.mz-editor[data-theme="contrast"] .tok-declaration { color: #fca5a5; }
+.mz-editor[data-theme="contrast"] .tok-value { color: #ffffff; }

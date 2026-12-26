@@ -1,0 +1,94 @@
+# utils.mz — MZ Editor core utilities (Mozhi-first).
+#
+# Target runtime: the shipped Mozhi interpreter (docs: "Understanding
+# Mozhi code"). Only documented surface is used: let/const, fn/pub fn,
+# if/else if/else, while, for-in, arrays, maps, and the documented string
+# methods (length/trim/contains/starts_with/ends_with/replace/split).
+# Character-level scanning lives in the JavaScript bridge (src/js/renderer.js)
+# because the current Mozhi string API has no indexing/slicing; the logic
+# mirrored here (escape order, line/indentation math) is shared with it.
+# Build/verify with a real compiler at release time: mz pkg build --format source .
+
+pub fn clamp_int(value, lowest, highest) {
+    if value < lowest {
+        return lowest
+    }
+    if value > highest {
+        return highest
+    }
+    return value
+}
+
+pub fn repeat_text(text, times) {
+    let result = ""
+    let i = 0
+    while i < times {
+        result = result + text
+        i += 1
+    }
+    return result
+}
+
+pub fn is_blank(text) {
+    return text.trim().length() == 0
+}
+
+# Escape in this exact order: & must be first so the & introduced by the
+# later replacements is not double-escaped. Mirrors escapeHtml in
+# src/js/renderer.js.
+pub fn escape_html(text) {
+    let escaped = text.replace("&", "&amp;")
+    escaped = escaped.replace("<", "&lt;")
+    escaped = escaped.replace(">", "&gt;")
+    escaped = escaped.replace("\"", "&quot;")
+    escaped = escaped.replace("'", "&#39;")
+    return escaped
+}
+
+pub fn split_lines(text) {
+    return text.split("\n")
+}
+
+pub fn count_lines(text) {
+    let lines = text.split("\n")
+    return lines.len()
+}
+
+pub fn join_lines(lines) {
+    let result = ""
+    let first = true
+    for line in lines {
+        if first {
+            first = false
+        } else {
+            result = result + "\n"
+        }
+        result = result + line
+    }
+    return result
+}
+
+# Count leading spaces using only split(): "  ab" splits to ["", "", "ab"],
+# so the run of empty parts before the first text part is the indent width.
+pub fn leading_spaces(line) {
+    let parts = line.split(" ")
+    let count = 0
+    let seen_text = false
+    for part in parts {
+        if seen_text == false {
+            if part == "" {
+                count += 1
+            } else {
+                seen_text = true
+            }
+        }
+    }
+    if seen_text == false {
+        return parts.len() - 1
+    }
+    return count
+}
+
+pub fn indent_string(line) {
+    return repeat_text(" ", leading_spaces(line))
+}

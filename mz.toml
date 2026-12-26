@@ -1,0 +1,25 @@
+# MZ Editor — project configuration.
+# The Mozhi toolchain manifest is mozhi.toml (per the official Mozhi
+# package-manager documentation); this mz.toml carries the editor/project
+# defaults and the distribution file list for the CDN build.
+[project]
+name = "mz-editor"
+version = "1.0.0"
+license = "MIT"
+homepage = "https://github.com/crossberry-in/Mz-editor"
+
+[editor]
+default_language = "html"
+default_theme = "dark"
+tab_size = 2
+line_numbers = true
+preview_delay = 400
+read_only = false
+
+[dist]
+javascript = ["dist/editor.js", "dist/editor.min.js"]
+css = ["dist/editor.css", "dist/editor.min.css"]
+
+[cdn]
+provider = "jsdelivr"
+url_pattern = "https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v{version}/dist/{file}"

@@ -1,0 +1,66 @@
+# package.mz — entry point of the reusable mz-editor-core Mozhi package.
+#
+# Re-exports the editor's Mozhi-first core (src/mozhi/*.mz) behind pub
+# functions so other Mozhi projects can `import mz_editor_core` (after
+# `mz i github:crossberry-in/Mz-editor`) and reuse the same configuration,
+# keyword tables, indentation, search and bracket logic that drives the
+# browser editor. Only public symbols cross the package boundary.
+
+import utils from "../../src/mozhi/utils.mz"
+import tokenizer from "../../src/mozhi/tokenizer.mz"
+import indentation from "../../src/mozhi/indentation.mz"
+import search from "../../src/mozhi/search.mz"
+import brackets from "../../src/mozhi/brackets.mz"
+import editor from "../../src/mozhi/editor.mz"
+
+pub fn escape_html(text) {
+    return utils.escape_html(text)
+}
+
+pub fn count_lines(text) {
+    return utils.count_lines(text)
+}
+
+pub fn leading_spaces(line) {
+    return utils.leading_spaces(line)
+}
+
+pub fn is_keyword(word, language) {
+    return tokenizer.is_keyword(word, language)
+}
+
+pub fn classify_word(word, language) {
+    return tokenizer.classify_word(word, language)
+}
+
+pub fn next_line_indent(previous_line, current_line, tab_size) {
+    return indentation.next_line_indent(previous_line, current_line, tab_size)
+}
+
+pub fn count_occurrences(text, needle, case_sensitive) {
+    return search.count_occurrences(text, needle, case_sensitive)
+}
+
+pub fn find_lines(text, needle, case_sensitive) {
+    return search.find_lines(text, needle, case_sensitive)
+}
+
+pub fn matching_bracket(ch) {
+    return brackets.matching_bracket(ch)
+}
+
+pub fn bracket_balance_delta(text) {
+    return brackets.bracket_balance_delta(text)
+}
+
+pub fn default_config() {
+    return editor.default_config()
+}
+
+pub fn supported_languages() {
+    return editor.supported_languages()
+}
+
+pub fn supported_themes() {
+    return editor.supported_themes()
+}
