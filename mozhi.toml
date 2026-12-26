@@ -1,0 +1,11 @@
+# MZ Editor — Mozhi package manifest.
+# Canonical manifest name for the Mozhi toolchain (mz pkg ...).
+# The spec's project/config file lives alongside it as mz.toml.
+[package]
+name = "mz-editor"
+version = "1.0.0"
+description = "MZ Editor — reusable, CDN-ready browser code editor library. Mozhi-first core (src/mozhi/) with a JavaScript browser bridge (src/js/)."
+main = "src/mozhi/editor.mz"
+type = "library"
+
+[dependencies]

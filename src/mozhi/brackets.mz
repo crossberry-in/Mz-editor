@@ -1,0 +1,64 @@
+# brackets.mz — bracket pair rules for MZ Editor.
+# Mirrors BRACKET_PAIRS / findMatchingBracket in src/js/renderer.js.
+# Counting uses split(): occurrences of a character = parts - 1.
+
+pub fn opening_brackets() {
+    return "()[]{}<>"
+}
+
+pub fn closing_brackets() {
+    return ")]}><"
+}
+
+pub fn is_open_bracket(ch) {
+    return opening_brackets().contains(ch)
+}
+
+pub fn is_close_bracket(ch) {
+    return closing_brackets().contains(ch)
+}
+
+# The counterpart bracket for ch, or "" when ch is not a bracket.
+pub fn matching_bracket(ch) {
+    if ch == "(" {
+        return ")"
+    }
+    if ch == ")" {
+        return "("
+    }
+    if ch == "[" {
+        return "]"
+    }
+    if ch == "]" {
+        return "["
+    }
+    if ch == "{" {
+        return "}"
+    }
+    if ch == "}" {
+        return "{"
+    }
+    if ch == "<" {
+        return ">"
+    }
+    if ch == ">" {
+        return "<"
+    }
+    return ""
+}
+
+fn count_char(text, ch) {
+    if ch.length() == 0 {
+        return 0
+    }
+    let parts = text.split(ch)
+    return parts.len() - 1
+}
+
+# Positive when opens outnumber closes, negative vice versa, 0 when balanced.
+# Angle brackets are excluded (they are also comparison operators).
+pub fn bracket_balance_delta(text) {
+    let opens = count_char(text, "(") + count_char(text, "[") + count_char(text, "{")
+    let closes = count_char(text, ")") + count_char(text, "]") + count_char(text, "}")
+    return opens - closes
+}

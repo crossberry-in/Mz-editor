@@ -1,0 +1,33 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dev dependencies
+        run: npm ci --ignore-scripts
+      - name: Build dist
+        run: npm run build
+      - name: Test
+        run: npm test
+      - name: Mozhi core (when the interpreter is available)
+        continue-on-error: true
+        run: |
+          if ! command -v mz >/dev/null 2>&1 && ! command -v mozhi >/dev/null 2>&1; then
+            curl -fsSL https://cdn.jsdelivr.net/gh/crossberry-in/mz-docs@main/install.sh | sh -- --no-add-path || true
+            export PATH="$HOME/.local/bin:$PATH"
+          fi
+          if command -v mz >/dev/null 2>&1 || command -v mozhi >/dev/null 2>&1; then
+            ./scripts/verify-mozhi.sh
+          else
+            echo "Mozhi interpreter unavailable; skipping .mz execution checks."
+          fi

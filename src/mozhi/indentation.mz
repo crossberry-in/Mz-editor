@@ -1,0 +1,47 @@
+# indentation.mz — auto-indentation rules for MZ Editor.
+# Mirrors computeAutoIndent in src/js/renderer.js:
+#   next indent = previous non-blank line's indent
+#                 + one level after a line ending in { ( or [
+#                 - one level when the current line starts with } ) or ]
+
+import utils from "utils.mz"
+
+pub fn indent_unit(tab_size) {
+    return utils.repeat_text(" ", tab_size)
+}
+
+pub fn next_line_indent(previous_line, current_line, tab_size) {
+    let width = utils.leading_spaces(previous_line)
+    let trimmed_prev = previous_line.trim()
+    if trimmed_prev.ends_with("{") {
+        width += tab_size
+    }
+    if trimmed_prev.ends_with("(") {
+        width += tab_size
+    }
+    if trimmed_prev.ends_with("[") {
+        width += tab_size
+    }
+    let trimmed_cur = current_line.trim()
+    if trimmed_cur.starts_with("}") {
+        width -= tab_size
+    }
+    if trimmed_cur.starts_with(")") {
+        width -= tab_size
+    }
+    if trimmed_cur.starts_with("]") {
+        width -= tab_size
+    }
+    if width < 0 {
+        width = 0
+    }
+    return utils.repeat_text(" ", width)
+}
+
+pub fn dedented_indent(line, tab_size) {
+    let width = utils.leading_spaces(line) - tab_size
+    if width < 0 {
+        width = 0
+    }
+    return utils.repeat_text(" ", width)
+}

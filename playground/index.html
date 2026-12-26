@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="MZ Editor playground — try the reusable CDN code editor library live.">
+<title>MZ Editor — Playground</title>
+<link rel="stylesheet" href="../dist/editor.css">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #0b0d10;
+    color: #e6e9ee;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 16px 48px; }
+  header.top { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  header.top h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
+  header.top h1 span { color: #6d9eeb; }
+  header.top .version { color: #8b94a3; font-size: 13px; }
+  header.top a { color: #8b94a3; font-size: 13px; margin-left: auto; }
+  p.lede { color: #aab2c0; max-width: 720px; line-height: 1.55; }
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    margin: 16px 0 10px;
+  }
+  .controls label { font-size: 13px; color: #8b94a3; display: inline-flex; gap: 6px; align-items: center; }
+  .controls select, .controls button {
+    font: inherit; font-size: 13px; font-weight: 600;
+    border: 1px solid #262d38; border-radius: 8px;
+    background: #161a21; color: #e6e9ee; padding: 7px 12px; cursor: pointer;
+  }
+  .controls button:hover, .controls select:hover { border-color: #6d9eeb; }
+  .controls .primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+  .controls .spacer { flex: 1; }
+  #editor-host { height: 540px; }
+  @media (max-width: 720px) { #editor-host { height: 480px; } }
+  .notes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+  @media (max-width: 720px) { .notes { grid-template-columns: 1fr; } }
+  .card { border: 1px solid #262d38; border-radius: 10px; padding: 14px 16px; background: #101319; }
+  .card h2 { font-size: 14px; margin: 0 0 8px; }
+  .card p { font-size: 13px; color: #aab2c0; line-height: 1.55; margin: 0 0 8px; }
+  .card code, pre.snippet {
+    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px;
+  }
+  pre.snippet {
+    margin: 0; padding: 10px 12px; overflow-x: auto;
+    background: #0b0d10; border: 1px solid #262d38; border-radius: 8px; color: #c9d4e3;
+  }
+  .hint { font-size: 12px; color: #8b94a3; margin-top: 10px; }
+  kbd {
+    font-family: ui-monospace, monospace; font-size: 11px;
+    border: 1px solid #333c49; border-bottom-width: 2px; border-radius: 5px; padding: 1px 5px;
+    background: #161a21;
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <h1>MZ <span>Editor</span></h1>
+    <span class="version" id="version"></span>
+    <a href="https://github.com/crossberry-in/Mz-editor" target="_blank" rel="noreferrer">GitHub ↗</a>
+  </header>
+  <p class="lede">
+    A lightweight, reusable browser code editor delivered as one CSS link and one script tag.
+    This playground loads the exact library file external projects get from the CDN
+    (<code>dist/editor.js</code>). Try editing — the split pane is a sandboxed preview.
+  </p>
+
+  <div class="controls">
+    <label>Language
+      <select id="ctl-language" aria-label="Language">
+        <option value="html">HTML</option>
+        <option value="css">CSS</option>
+        <option value="javascript">JavaScript</option>
+        <option value="mozhi">Mozhi (.mz)</option>
+        <option value="json">JSON</option>
+      </select>
+    </label>
+    <label>Theme
+      <select id="ctl-theme" aria-label="Theme">
+        <option value="dark">Dark</option>
+        <option value="light">Light</option>
+        <option value="contrast">High contrast</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="ctl-preview" checked> Live preview</label>
+    <span class="spacer"></span>
+    <button type="button" id="ctl-reset">Reset</button>
+    <button type="button" id="ctl-copy">Copy</button>
+    <button type="button" id="ctl-download" class="primary">Download</button>
+    <button type="button" id="ctl-fullscreen">Fullscreen</button>
+  </div>
+
+  <div id="editor-host"></div>
+  <p class="hint">
+    Shortcuts: <kbd>Ctrl/⌘+S</kbd> download · <kbd>Ctrl+F</kbd> find · <kbd>Ctrl+H</kbd> replace ·
+    <kbd>Tab</kbd> indent · <kbd>Shift+Tab</kbd> dedent · <kbd>Ctrl+/</kbd> comment · <kbd>Esc</kbd> close search
+  </p>
+
+  <div class="notes">
+    <section class="card">
+      <h2>Use it in your project (jsDelivr CDN)</h2>
+      <p>After a tagged GitHub release, anyone can load it with two tags — no npm, no build step:</p>
+      <pre class="snippet" id="cdn-snippet"></pre>
+    </section>
+    <section class="card">
+      <h2>Preview security</h2>
+      <p>
+        Previewed code is <strong>untrusted</strong>. It runs in an iframe sandboxed with
+        <code>allow-scripts</code> only — never <code>allow-same-origin</code> — so it cannot
+        reach this page, its storage, or its network identity. Mozhi highlighting here is
+        editor highlighting; running <code>.mz</code> programs needs the Mozhi interpreter.
+      </p>
+    </section>
+  </div>
+</main>
+
+<script src="../dist/editor.js"></script>
+<script>
+(function () {
+  "use strict";
+  var SAMPLES = {
+    html: [
+      "<!doctype html>",
+      "<html lang=\"en\">",
+      "<head>",
+      "  <meta charset=\"utf-8\">",
+      "  <title>Hello from MZ Editor</title>",
+      "</head>",
+      "<body>",
+      "  <h1>Hello, world!</h1>",
+      "  <p>Edit me — the preview pane updates live.</p>",
+      "  <button id=\"go\">Click me</button>",
+      "  <script>",
+      "    document.getElementById('go').onclick = function () {",
+      "      document.body.style.background = '#ffe9a8';",
+      "    };",
+      "  <\/script>",
+      "</body>",
+      "</html>"
+    ].join("\n"),
+    css: [
+      "/* MZ Editor — CSS sample */",
+      "body {",
+      "  font-family: system-ui, sans-serif;",
+      "  background: #f4f6fb;",
+      "  color: #1c2430;",
+      "}",
+      "",
+      "h1 {",
+      "  color: #2563eb;",
+      "  font-size: 32px;",
+      "}",
+      "",
+      ".card:hover {",
+      "  border-color: #2563eb;",
+      "}"
+    ].join("\n"),
+    javascript: [
+      "// MZ Editor — JavaScript sample",
+      "function greet(name) {",
+      "  return \"Hello, \" + name + \"!\";",
+      "}",
+      "",
+      "const friends = [\"Ada\", \"Mozhi\", \"Editor\"];",
+      "for (const name of friends) {",
+      "  console.log(greet(name));",
+      "}",
+      "",
+      "document.title = greet(\"world\");"
+    ].join("\n"),
+    mozhi: [
+      "# MZ Editor — Mozhi (.mz) sample",
+      "# Highlighting only here: run .mz files with the Mozhi interpreter (mz main.mz).",
+      "",
+      "fn square(n) {",
+      "    return n * n",
+      "}",
+      "",
+      "let answer = square(7)",
+      "echo(\"7 squared is \" + string(answer))",
+      "",
+      "let user = {name: \"Ada\", level: 3}",
+      "if user.level >= 3 {",
+      "    echo(\"Welcome back, \" + user.name)",
+      "} else {",
+      "    echo(\"Please level up\")",
+      "}"
+    ].join("\n"),
+    json: [
+      "{",
+      "  \"name\": \"mz-editor\",",
+      "  \"version\": \"1.0.0\",",
+      "  \"private\": true,",
+      "  \"language\": \"mozhi\",",
+      "  \"tags\": [\"editor\", \"cdn\", \"mozhi\"],",
+      "  \"features\": {",
+      "    \"preview\": true,",
+      "    \"lineNumbers\": true,",
+      "    \"tabSize\": 2",
+      "  }",
+      "}"
+    ].join("\n")
+  };
+
+  var editor = CodeEditor.create({
+    element: "#editor-host",
+    language: "html",
+    theme: "dark",
+    value: SAMPLES.html,
+    preview: true,
+    previewDelay: 350,
+    lineNumbers: true,
+    tabSize: 2
+  });
+
+  document.getElementById("version").textContent = "v" + CodeEditor.version;
+
+  var snippet =
+    "<link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v" +
+    CodeEditor.version + "/dist/editor.min.css\">\n" +
+    "<script src=\"https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v" +
+    CodeEditor.version + "/dist/editor.min.js\"><\/script>\n" +
+    "<div id=\"editor\"></div>\n" +
+    "<script>\n" +
+    "  const editor = CodeEditor.create({ element: \"#editor\", language: \"html\" });\n" +
+    "<\/script>";
+  document.getElementById("cdn-snippet").textContent = snippet;
+
+  var languageSelect = document.getElementById("ctl-language");
+  languageSelect.addEventListener("change", function () {
+    editor.setLanguage(languageSelect.value);
+    editor.setValue(SAMPLES[languageSelect.value] || "");
+    editor.focus();
+  });
+
+  document.getElementById("ctl-theme").addEventListener("change", function (e) {
+    editor.setTheme(e.target.value);
+  });
+  document.getElementById("ctl-preview").addEventListener("change", function (e) {
+    editor.setPreviewMode(e.target.checked ? "split" : "edit");
+  });
+  document.getElementById("ctl-reset").addEventListener("click", function () {
+    editor.setValue(SAMPLES[editor.getLanguage()] || "");
+    editor.focus();
+  });
+  document.getElementById("ctl-copy").addEventListener("click", function () {
+    editor.copy();
+  });
+  document.getElementById("ctl-download").addEventListener("click", function () {
+    editor.download();
+  });
+  document.getElementById("ctl-fullscreen").addEventListener("click", function () {
+    editor.toggleFullscreen();
+  });
+})();
+</script>
+</body>
+</html>

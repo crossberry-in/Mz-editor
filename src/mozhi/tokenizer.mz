@@ -1,0 +1,87 @@
+# tokenizer.mz — keyword tables and word classification for MZ Editor.
+#
+# Mozhi-first core data (see docs/interpreter guide). The full character
+# tokenizer (strings, comments, numbers, tag/attribute scanning) is
+# implemented in the JavaScript bridge at src/js/renderer.js; it consumes
+# the same keyword tables defined here. Word-level classification below is
+# the reusable Mozhi logic both sides share.
+
+fn contains_word(words, word) {
+    for candidate in words {
+        if candidate == word {
+            return true
+        }
+    }
+    return false
+}
+
+fn mozhi_keywords() {
+    return ["let", "const", "fn", "pub", "return", "if", "else", "while",
+            "for", "in", "break", "continue", "import", "from", "as",
+            "match", "true", "false", "null", "and", "or", "not", "class"]
+}
+
+fn javascript_keywords() {
+    return ["const", "let", "var", "function", "return", "if", "else",
+            "for", "while", "do", "switch", "case", "break", "continue",
+            "new", "delete", "typeof", "instanceof", "in", "of", "class",
+            "extends", "super", "this", "import", "export", "from",
+            "default", "try", "catch", "finally", "throw", "async",
+            "await", "yield", "static", "get", "set", "void", "null",
+            "undefined", "true", "false"]
+}
+
+pub fn is_number_word(word) {
+    if word.length() == 0 {
+        return false
+    }
+    let digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+    for digit in digits {
+        if word.starts_with(digit) {
+            return true
+        }
+    }
+    return false
+}
+
+pub fn is_keyword(word, language) {
+    if language == "mozhi" {
+        return contains_word(mozhi_keywords(), word)
+    }
+    if language == "javascript" {
+        return contains_word(javascript_keywords(), word)
+    }
+    if language == "json" {
+        return word == "true" or word == "false" or word == "null"
+    }
+    return false
+}
+
+# Classify a single whitespace-delimited word. Returns one of:
+# "keyword" | "number" | "identifier" | "plain".
+pub fn classify_word(word, language) {
+    if word.trim().length() == 0 {
+        return "plain"
+    }
+    if is_keyword(word, language) {
+        return "keyword"
+    }
+    if is_number_word(word) {
+        return "number"
+    }
+    return "identifier"
+}
+
+# Word-level view of one source line: a list of {text, kind} maps.
+# The JS bridge performs full character tokenization; this Mozhi function
+# is the shared, reusable core classification.
+pub fn classify_line_words(line, language) {
+    let result = []
+    let words = line.split(" ")
+    for word in words {
+        if word.length() > 0 {
+            result.push({text: word, kind: classify_word(word, language)})
+        }
+    }
+    return result
+}

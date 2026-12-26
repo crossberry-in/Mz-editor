@@ -1,0 +1,108 @@
+# core_test.mz — smoke tests for the MZ Editor Mozhi core.
+# Run with a real Mozhi interpreter:  mz tests/mozhi/core_test.mz
+# (Modules are imported by file path; see the Mozhi docs on imports.)
+
+import utils from "../../src/mozhi/utils.mz"
+import tokenizer from "../../src/mozhi/tokenizer.mz"
+import indentation from "../../src/mozhi/indentation.mz"
+import search from "../../src/mozhi/search.mz"
+import brackets from "../../src/mozhi/brackets.mz"
+import editor from "../../src/mozhi/editor.mz"
+
+let failures = 0
+
+if utils.escape_html("<b>&") == "&lt;b&gt;&amp;" {
+    echo("PASS escape_html")
+} else {
+    echo("FAIL escape_html: " + utils.escape_html("<b>&"))
+    failures += 1
+}
+
+if utils.count_lines("a\nb\nc") == 3 {
+    echo("PASS count_lines")
+} else {
+    echo("FAIL count_lines")
+    failures += 1
+}
+
+if utils.leading_spaces("    indented") == 4 {
+    echo("PASS leading_spaces")
+} else {
+    echo("FAIL leading_spaces")
+    failures += 1
+}
+
+if tokenizer.is_keyword("fn", "mozhi") {
+    echo("PASS mozhi keyword fn")
+} else {
+    echo("FAIL mozhi keyword fn")
+    failures += 1
+}
+
+if tokenizer.is_keyword("function", "javascript") {
+    echo("PASS javascript keyword function")
+} else {
+    echo("FAIL javascript keyword function")
+    failures += 1
+}
+
+if tokenizer.classify_word("42", "javascript") == "number" {
+    echo("PASS classify number")
+} else {
+    echo("FAIL classify number")
+    failures += 1
+}
+
+if indentation.next_line_indent("if ready {", "", 2) == "  " {
+    echo("PASS indent after opener")
+} else {
+    echo("FAIL indent after opener")
+    failures += 1
+}
+
+if indentation.next_line_indent("    body", "}", 4) == "" {
+    echo("PASS dedent for closer")
+} else {
+    echo("FAIL dedent for closer")
+    failures += 1
+}
+
+if search.count_occurrences("one two one", "one", false) == 2 {
+    echo("PASS count_occurrences")
+} else {
+    echo("FAIL count_occurrences")
+    failures += 1
+}
+
+if brackets.matching_bracket("(") == ")" {
+    echo("PASS matching_bracket")
+} else {
+    echo("FAIL matching_bracket")
+    failures += 1
+}
+
+if brackets.bracket_balance_delta("(()") == 1 {
+    echo("PASS bracket_balance_delta")
+} else {
+    echo("FAIL bracket_balance_delta")
+    failures += 1
+}
+
+let config = editor.config_with({theme: "light", tab_size: 4})
+if config.theme == "light" {
+    if config.tab_size == 4 {
+        echo("PASS config_with override")
+    } else {
+        echo("FAIL config_with tab_size")
+        failures += 1
+    }
+} else {
+    echo("FAIL config_with theme")
+    failures += 1
+}
+
+if failures == 0 {
+    echo("ALL PASS")
+} else {
+    echo("FAILURES: " + string(failures))
+}
