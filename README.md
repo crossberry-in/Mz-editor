@@ -4,6 +4,10 @@ A lightweight, reusable, browser-based code editor library delivered by **one CS
 
 Mozhi (`.mz`) is the primary language for the reusable core (configuration, keyword tables, indentation, search, and bracket logic in [`src/mozhi/`](src/mozhi/)). JavaScript in [`src/js/`](src/js/) is the browser bridge: DOM/text­area management, rendering, events, and the public `CodeEditor` API. CSS provides layout and themes.
 
+## Documentation & demo site
+
+GitHub Pages site (source: [`docs/`](docs/)): **https://crossberry-in.github.io/Mz-editor/** — live editor demo (loaded from the CDN build), [usage guide](https://crossberry-in.github.io/Mz-editor/usage.html) and [API reference](https://crossberry-in.github.io/Mz-editor/api.html).
+
 ## Quick start (jsDelivr CDN)
 
 After a tagged GitHub release (e.g. `v1.0.0`):
