@@ -238,6 +238,8 @@ Modern evergreen browsers (current Chrome/Edge/Firefox/Safari). The library targ
 
 Designed to grow without breaking the API: Python/TypeScript/XML tokenizers (`registerLanguage`), autocomplete, code folding, multiple tabs, diff viewer, minimap, lint integration, a plugin system, custom themes (CSS-only today), collaborative editing, and mobile improvements. Language tokenizers are registry-based so new languages never require editing the core editor.
 
+A full comparison against CodeMirror 5 — architecture, feature gaps, and a phased upgrade roadmap that keeps MZ Editor lightweight — lives in [UPGRADE-ANALYSIS.md](UPGRADE-ANALYSIS.md).
+
 ## License
 
 MIT — see [LICENSE](LICENSE). © 2026 crossberry-in.
