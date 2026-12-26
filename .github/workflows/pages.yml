@@ -1,0 +1,39 @@
+name: pages
+
+# Deploys the docs/ site to GitHub Pages.
+# One-time setup (repo Settings -> Pages): choose "GitHub Actions" as the
+# source (or Deploy from a branch -> /docs for classic publishing; use only
+# one of the two). After that, every push to main touching docs/ redeploys.
+# Site URL: https://crossberry-in.github.io/Mz-editor/
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - id: deployment
+        uses: actions/deploy-pages@v4

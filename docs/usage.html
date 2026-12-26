@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="MZ Editor usage guide — CDN and local integration, integrity hashes, preview security, troubleshooting.">
+<title>Usage Guide — MZ Editor Docs</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="./">MZ <span>Editor</span></a>
+    <nav class="nav-links">
+      <a href="./">Demo</a>
+      <a href="usage.html" class="active">Usage Guide</a>
+      <a href="api.html">API Reference</a>
+    </nav>
+    <div class="nav-right">
+      <span class="version-badge">v1.0.0</span>
+      <a class="btn small" href="https://github.com/crossberry-in/Mz-editor" target="_blank" rel="noreferrer">GitHub ↗</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="block">
+    <h2>1. Via jsDelivr CDN (recommended)</h2>
+    <p class="sub">Pin a release version. The files are served from the GitHub tag, so <code class="inline">@v1.0.0</code> is immutable.</p>
+    <div class="copy-wrap">
+      <button type="button" class="btn small copy-btn" data-copy-target="cdn-code">Copy</button>
+      <pre class="code"><code id="cdn-code">&lt;link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v1.0.0/dist/editor.min.css"&gt;
+&lt;script src="https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v1.0.0/dist/editor.min.js"&gt;&lt;/script&gt;
+
+&lt;div id="editor" style="height:420px"&gt;&lt;/div&gt;
+&lt;script&gt;
+  const editor = CodeEditor.create({
+    element: "#editor",
+    language: "html",
+    theme: "dark",
+    preview: true
+  });
+&lt;/script&gt;</code></pre>
+    </div>
+    <div class="callout warn">
+      <p><strong>The one rule:</strong> the library <code class="inline">&lt;script&gt;</code> must execute <em>before</em> your inline script.
+      Put the library tag immediately before your code (end of <code class="inline">&lt;body&gt;</code> is ideal), and don't mix
+      <code class="inline">defer</code>/<code class="inline">type="module"</code> on one without the other. Otherwise:
+      <code class="inline">ReferenceError: CodeEditor is not defined</code>.</p>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>2. Local files (no CDN)</h2>
+    <p class="sub">Copy <code class="inline">dist/editor.min.js</code> and <code class="inline">dist/editor.min.css</code> next to your page
+    (or load the unminified builds while debugging). Then use <em>relative paths that are correct from your page's folder</em> —
+    a common mistake is <code class="inline">../dist/…</code> from a subfolder such as <code class="inline">/pr/demo.html</code> when the server root is elsewhere (check the Network tab for 404s).</p>
+    <div class="copy-wrap">
+      <button type="button" class="btn small copy-btn" data-copy-target="local-code">Copy</button>
+      <pre class="code"><code id="local-code">&lt;link rel="stylesheet" href="dist/editor.min.css"&gt;
+&lt;script src="dist/editor.min.js"&gt;&lt;/script&gt;
+
+&lt;div id="editor" style="height:420px"&gt;&lt;/div&gt;
+&lt;script&gt;
+  const editor = CodeEditor.create({ element: "#editor", language: "mozhi" });
+&lt;/script&gt;</code></pre>
+    </div>
+    <p class="sub" style="margin-top:12px">The repository also ships a ready-to-copy page:
+    <a href="https://github.com/crossberry-in/Mz-editor/blob/main/examples/basic.html"><code class="inline">examples/basic.html</code></a>.</p>
+  </section>
+
+  <section class="block">
+    <h2>3. Integrity hashes (SRI)</h2>
+    <p class="sub">Every GitHub Release attaches a <code class="inline">SHA256SUMS</code> file. To pin files with Subresource Integrity, generate a sha384 hash for the exact release files:</p>
+    <div class="copy-wrap">
+      <button type="button" class="btn small copy-btn" data-copy-target="sri-code">Copy</button>
+      <pre class="code"><code id="sri-code">openssl dgst -sha384 -binary dist/editor.min.js  | openssl base64 -A
+openssl dgst -sha384 -binary dist/editor.min.css | openssl base64 -A
+
+&lt;link rel="stylesheet" href="…/dist/editor.min.css"
+      integrity="sha384-…" crossorigin="anonymous"&gt;
+&lt;script src="…/dist/editor.min.js"
+        integrity="sha384-…" crossorigin="anonymous"&gt;&lt;/script&gt;</code></pre>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>4. Preview security</h2>
+    <p class="sub">Previewed code is <strong>untrusted</strong>. It runs in an iframe sandboxed with
+    <code class="inline">allow-scripts</code> only — <code class="inline">allow-same-origin</code> is never granted by the default preview,
+    so preview scripts cannot reach your page, DOM, cookies or storage. The preview document is supplied via
+    <code class="inline">srcdoc</code> (no network round-trip). All code rendered into the editing overlay is HTML-escaped.</p>
+  </section>
+
+  <section class="block" id="troubleshooting">
+    <h2>Troubleshooting</h2>
+    <div class="card" style="padding:4px 16px;">
+    <table class="spec">
+      <tbody>
+        <tr>
+          <td><code class="inline">ReferenceError: CodeEditor is not defined</code></td>
+          <td>The library script didn't load/execute before your code. Check: (1) the <code class="inline">&lt;script src&gt;</code> appears <em>before</em> your inline script and without a mismatched <code class="inline">defer</code>/<code class="inline">type="module"</code>; (2) in DevTools → Network, <code class="inline">editor.min.js</code> returns <strong>200</strong> (≈33 KB), not 404 — a frequent cause is a relative path that's wrong from a subfolder page like <code class="inline">/pr/demo.html</code>; (3) use the absolute CDN URL to eliminate path issues. Quick check in the console after page load: <code class="inline">typeof CodeEditor</code> should be <code class="inline">"object"</code>.</td>
+        </tr>
+        <tr>
+          <td>Editor looks collapsed / tiny</td>
+          <td>The editor fills its parent. Give the host element a height, e.g. <code class="inline">&lt;div id="editor" style="height:420px"&gt;</code> (minimum rendered height is 180px).</td>
+        </tr>
+        <tr>
+          <td>Styles look broken / unstyled</td>
+          <td><code class="inline">editor.min.css</code> (or <code class="inline">editor.css</code>) isn't loaded, or loaded after custom overrides. Load it in <code class="inline">&lt;head&gt;</code>; put theme overrides after it.</td>
+        </tr>
+        <tr>
+          <td>“Failed to fetch version info” on jsDelivr</td>
+          <td>Transient: jsDelivr needs a few minutes to index a brand-new GitHub tag. Hard-refresh (<kbd>Ctrl+Shift+R</kbd>) and retry; check <code class="inline">data.jsdelivr.com/v1/packages/gh/crossberry-in/Mz-editor</code> lists the version.</td>
+        </tr>
+        <tr>
+          <td>Preview doesn't update</td>
+          <td>It is debounced (<code class="inline">previewDelay</code>, default 400 ms) and paused in <code class="inline">"edit"</code> preview mode. Switch to <code class="inline">"split"</code> or call <code class="inline">editor.updatePreview()</code>.</td>
+        </tr>
+        <tr>
+          <td>.mz files only highlighted, not run</td>
+          <td>Correct by design: browsers can't execute Mozhi. Highlighting works everywhere; running <code class="inline">.mz</code> programs requires the Mozhi interpreter (<code class="inline">mz main.mz</code>).</td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>5. Mozhi core package</h2>
+    <p class="sub">The reusable editor logic (configuration defaults, keyword tables, indentation, search and bracket rules)
+    is written in Mozhi under <code class="inline">src/mozhi/*.mz</code> and re-exported by the
+    <code class="inline">mz-editor-core</code> package (<code class="inline">packages/mz-editor-core/package.mz</code>).
+    Build/verify on a machine with the Mozhi toolchain:</p>
+    <div class="copy-wrap">
+      <button type="button" class="btn small copy-btn" data-copy-target="mz-code">Copy</button>
+      <pre class="code"><code id="mz-code">mz tests/mozhi/core_test.mz            # core smoke tests
+mz pkg build --format source .         # validate manifest + sources
+./scripts/verify-mozhi.sh              # all checks (MZ_STRICT=1 requires the compiler)</code></pre>
+    </div>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    MZ Editor <span id="year"></span> · MIT License · <a href="./">Demo</a> · <a href="api.html">API reference</a> · <a href="https://github.com/crossberry-in/Mz-editor">GitHub</a>
+  </div>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>

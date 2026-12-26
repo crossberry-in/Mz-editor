@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="MZ Editor API reference — CodeEditor.create options, methods, events, shortcuts, language extension API.">
+<title>API Reference — MZ Editor Docs</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="./">MZ <span>Editor</span></a>
+    <nav class="nav-links">
+      <a href="./">Demo</a>
+      <a href="usage.html">Usage Guide</a>
+      <a href="api.html" class="active">API Reference</a>
+    </nav>
+    <div class="nav-right">
+      <span class="version-badge">v1.0.0</span>
+      <a class="btn small" href="https://github.com/crossberry-in/Mz-editor" target="_blank" rel="noreferrer">GitHub ↗</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="block">
+    <h2><code class="inline">CodeEditor.create(options)</code></h2>
+    <p class="sub">The factory. <code class="inline">element</code> may be a CSS selector, a DOM element, or an existing
+    <code class="inline">&lt;textarea&gt;</code> (which the editor adopts, and restores on <code class="inline">destroy()</code>).
+    Multiple editors on one page are fully independent.</p>
+    <div class="copy-wrap">
+      <button type="button" class="btn small copy-btn" data-copy-target="create-code">Copy</button>
+      <pre class="code"><code id="create-code">const editor = CodeEditor.create({
+  element: "#editor",
+  language: "html",      // html | css | javascript | mozhi | json | custom registerLanguage name
+  theme: "dark",         // dark | light | contrast (custom themes via CSS)
+  value: "",             // initial content
+  preview: false,        // sandboxed live preview pane
+  previewMode: "split",  // "split" | "edit"
+  previewDelay: 400,     // preview debounce in ms
+  lineNumbers: true,
+  tabSize: 2,
+  readOnly: false,
+  showStatusBar: true,
+  toolbar: false,        // built-in toolbar (auto-enabled when preview: true)
+  height: null           // e.g. 480 or "60vh"; default fills the parent element
+});</code></pre>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>Options</h2>
+    <div class="card" style="padding:4px 16px;">
+    <table class="spec">
+      <thead><tr><th>Option</th><th>Default</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td><code class="inline">element</code></td><td>— (required)</td><td>Selector, element, or existing <code class="inline">&lt;textarea&gt;</code>. The host should have an explicit height (the editor fills it; minimum height 180px).</td></tr>
+        <tr><td><code class="inline">language</code></td><td><code class="inline">"html"</code></td><td>Initial highlighting language. Unknown names render as plain text.</td></tr>
+        <tr><td><code class="inline">theme</code></td><td><code class="inline">"dark"</code></td><td><code class="inline">dark</code> | <code class="inline">light</code> | <code class="inline">contrast</code>, or any custom <code class="inline">[data-theme="…"]</code> palette you add in CSS.</td></tr>
+        <tr><td><code class="inline">value</code></td><td><code class="inline">""</code></td><td>Initial content. Falls back to the adopted textarea's value, then the host's text content.</td></tr>
+        <tr><td><code class="inline">preview</code></td><td><code class="inline">false</code></td><td>Show the sandboxed preview pane (also enables the built-in toolbar).</td></tr>
+        <tr><td><code class="inline">previewMode</code></td><td><code class="inline">"split"</code></td><td><code class="inline">"split"</code> shows editor + preview; <code class="inline">"edit"</code> hides the preview (updates pause).</td></tr>
+        <tr><td><code class="inline">previewDelay</code></td><td><code class="inline">400</code></td><td>Debounce for preview updates, milliseconds.</td></tr>
+        <tr><td><code class="inline">lineNumbers</code></td><td><code class="inline">true</code></td><td>Show the line-number gutter.</td></tr>
+        <tr><td><code class="inline">tabSize</code></td><td><code class="inline">2</code></td><td>Spaces inserted by Tab and auto-indent.</td></tr>
+        <tr><td><code class="inline">readOnly</code></td><td><code class="inline">false</code></td><td>Make the textarea read-only.</td></tr>
+        <tr><td><code class="inline">showStatusBar</code></td><td><code class="inline">true</code></td><td>Ln/Col, line and character counts, language name.</td></tr>
+        <tr><td><code class="inline">toolbar</code></td><td><code class="inline">false</code></td><td>Built-in toolbar (Refresh preview / Search / Copy / Fullscreen). Auto-enabled when <code class="inline">preview</code> is true.</td></tr>
+        <tr><td><code class="inline">height</code></td><td><code class="inline">null</code></td><td>CSS height for the editor wrapper (number = px). Default: fill parent.</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>Instance methods</h2>
+    <div class="card" style="padding:4px 16px;">
+    <table class="spec">
+      <thead><tr><th>Method</th><th>Returns</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td><code class="inline">getValue()</code></td><td>string</td><td>Current editor content.</td></tr>
+        <tr><td><code class="inline">setValue(value)</code></td><td>editor</td><td>Replace content; emits <code class="inline">change</code>.</td></tr>
+        <tr><td><code class="inline">getLanguage() / setLanguage(lang)</code></td><td>string / editor</td><td>Read or switch the highlighting language.</td></tr>
+        <tr><td><code class="inline">getTheme() / setTheme(theme)</code></td><td>string / editor</td><td>Read or switch theme (sets <code class="inline">data-theme</code>).</td></tr>
+        <tr><td><code class="inline">focus() / blur()</code></td><td>editor</td><td>Focus / blur the textarea.</td></tr>
+        <tr><td><code class="inline">clear()</code></td><td>editor</td><td>Empty the editor (emits <code class="inline">change</code>).</td></tr>
+        <tr><td><code class="inline">refresh()</code></td><td>editor</td><td>Re-render gutter, highlighting, scroll sync and stats.</td></tr>
+        <tr><td><code class="inline">getCursorPosition()</code></td><td>{line, column}</td><td>1-based cursor position.</td></tr>
+        <tr><td><code class="inline">setCursorPosition(line, column)</code></td><td>editor</td><td>Move the cursor (emits <code class="inline">cursorChange</code>).</td></tr>
+        <tr><td><code class="inline">setReadOnly(bool)</code></td><td>editor</td><td>Toggle read-only mode at runtime.</td></tr>
+        <tr><td><code class="inline">copy()</code></td><td>Promise&lt;boolean&gt;</td><td>Copy all content to the clipboard.</td></tr>
+        <tr><td><code class="inline">download(filename?)</code></td><td>filename</td><td>Download content as a file (extension from language; emits <code class="inline">save</code>).</td></tr>
+        <tr><td><code class="inline">openSearch("find"|"replace") / closeSearch()</code></td><td>editor</td><td>Open/close the find &amp; replace bar.</td></tr>
+        <tr><td><code class="inline">findNext(direction)</code></td><td>{start,end,index} | null</td><td>Jump to next (1) / previous (-1) match, cycling.</td></tr>
+        <tr><td><code class="inline">replaceCurrent() / replaceAll()</code></td><td>boolean / count</td><td>Replace the current match / all matches.</td></tr>
+        <tr><td><code class="inline">setPreviewMode(mode) / getPreviewMode()</code></td><td>editor / string</td><td><code class="inline">"split"</code> | <code class="inline">"edit"</code>.</td></tr>
+        <tr><td><code class="inline">updatePreview()</code> (alias <code class="inline">refreshPreview()</code>)</td><td>editor</td><td>Re-run the preview immediately.</td></tr>
+        <tr><td><code class="inline">toggleFullscreen() / isFullscreen()</code></td><td>editor / boolean</td><td>Fullscreen API with a CSS fallback.</td></tr>
+        <tr><td><code class="inline">on(event, callback)</code></td><td>editor</td><td>Subscribe. See Events below.</td></tr>
+        <tr><td><code class="inline">off(event, callback?)</code></td><td>editor</td><td>Unsubscribe one handler, or all for the event.</td></tr>
+        <tr><td><code class="inline">destroy()</code></td><td>editor</td><td>Remove listeners/DOM; restores an adopted textarea with its current value.</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>Events</h2>
+    <div class="card" style="padding:4px 16px;">
+    <table class="spec">
+      <thead><tr><th>Event</th><th>Payload</th><th>When</th></tr></thead>
+      <tbody>
+        <tr><td><code class="inline">"ready"</code></td><td>editor instance</td><td>Shortly after <code class="inline">create()</code> returns (deferred so listeners attached immediately still receive it).</td></tr>
+        <tr><td><code class="inline">"change"</code></td><td>new value (string)</td><td>On userinput and programmatic <code class="inline">setValue()</code>.</td></tr>
+        <tr><td><code class="inline">"save"</code></td><td>value (string)</td><td>On <code class="inline">download()</code>, including <kbd>Ctrl/⌘+S</kbd>.</td></tr>
+        <tr><td><code class="inline">"cursorChange"</code></td><td>{line, column, offset}</td><td>On cursor movement and selection changes.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <div class="copy-wrap" style="margin-top:14px;">
+      <button type="button" class="btn small copy-btn" data-copy-target="events-code">Copy</button>
+      <pre class="code"><code id="events-code">editor.on("change", (value) =&gt; console.log("chars:", value.length));
+editor.on("save", (value) =&gt; persist(value));
+editor.on("cursorChange", ({ line, column }) =&gt; showPos(line, column));
+editor.on("ready", () =&gt; editor.focus());</code></pre>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>Keyboard shortcuts</h2>
+    <div class="card" style="padding:4px 16px;">
+    <table class="spec">
+      <tbody>
+        <tr><td><kbd>Tab</kbd> / <kbd>Shift+Tab</kbd></td><td>Indent / dedent (whole selection-aware lines)</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td>New line with auto-indent (opener/closer aware)</td></tr>
+        <tr><td><kbd>Ctrl/⌘+S</kbd></td><td>Download current file</td></tr>
+        <tr><td><kbd>Ctrl+F</kbd> / <kbd>Ctrl+H</kbd></td><td>Open find / find &amp; replace</td></tr>
+        <tr><td><kbd>Ctrl+G</kbd> / <kbd>Shift+Ctrl+G</kbd></td><td>Next / previous match</td></tr>
+        <tr><td><kbd>Ctrl+/</kbd></td><td>Toggle line comment for the language</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Close search bar (then exit fallback fullscreen)</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>Language extension API</h2>
+    <p class="sub">Register a custom tokenizer before creating editors with that language (or override a built-in).
+    Your tokenizer returns contiguous tokens as <code class="inline">{type, text}</code> or <code class="inline">{type, start, end}</code>;
+    types map to <code class="inline">tok-&lt;type&gt;</code> CSS classes.</p>
+    <div class="copy-wrap">
+      <button type="button" class="btn small copy-btn" data-copy-target="lang-code">Copy</button>
+      <pre class="code"><code id="lang-code">CodeEditor.registerLanguage("todo", {
+  tokenizer(text) {
+    return [
+      { type: "keyword", text: "TODO" },
+      { type: "plain", text: text.slice(4) }
+    ];
+  }
+});
+
+const editor = CodeEditor.create({ element: "#editor", language: "todo" });
+CodeEditor.languages(); // ["html","css","javascript","mozhi","json","todo"]</code></pre>
+    </div>
+    <div class="callout">
+      <p><strong>Globals:</strong> <code class="inline">CodeEditor</code> (with <code class="inline">.version</code>, <code class="inline">.create</code>,
+      <code class="inline">.registerLanguage</code>, <code class="inline">.languages</code>) is published on <code class="inline">window</code> in browsers,
+      and exported via <code class="inline">module.exports</code> in Node for testability. <code class="inline">CodeEditor._internals</code>
+      exposes tokenizers/helpers for advanced integrations and tests — it is not part of the stable API.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    MZ Editor <span id="year"></span> · MIT License · <a href="./">Demo</a> · <a href="usage.html">Usage guide</a> · <a href="https://github.com/crossberry-in/Mz-editor">GitHub</a>
+  </div>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>
