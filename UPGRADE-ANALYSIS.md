@@ -1,8 +1,11 @@
 # CodeMirror 5 — Full Analysis & MZ Editor Upgrade Plan
 
-> Source analyzed: **CodeMirror 5.65.21** (latest 5.x, official `codemirror` npm
-> tarball of the same repository as `code.haverbeke.berlin/codemirror/codemirror5.git`;
-> that host is unreachable from this sandbox, the npm package is byte-identical source).
+> Source analyzed: **CodeMirror 5.65.21** — cloned from
+> `github.com/codemirror/codemirror5.git` and cross-verified against the official
+> `codemirror@5` npm tarball (the `code.haverbeke.berlin` host is unreachable from
+> this sandbox). Every shared JS file is identical between the two except 4 files
+> differing only in a comment URL. Note: git `lib/` ships only CSS —
+> `lib/codemirror.js` is the rollup build artifact published to npm.
 > Compared against MZ Editor v1.0.0 as of commit `9ffe462`.
 > Recorded because of the standing rule in `MEMORY.md`: analyze first, then upgrade in
 > phases — with docs updated and pushed alongside every feature, no skipping.
@@ -325,6 +328,20 @@ Hard budget: **minified JS ≤ 90 KB** through Phase 2 (today 67 KB).
 - MZ Editor state measured at `9ffe462`: dist sizes above; 17 options
   (`MZ_DEFAULTS`), languages html/css/javascript/mozhi/json, themes
   dark/light/contrast, events `change/cursorChange/ready/save`.
+- GitHub repo extras (not in the npm tarball): `doc/manual.html` — the official
+  API reference (217 KB, 337 anchors incl. 44 per-addon sections, matching the
+  56 addon files analyzed above); `doc/internals.html` — Marijn Haverbeke's own
+  design essay ("…hidden textarea, and let the browser believe that the user is
+  typing into that… this DOM representation does not have to span the whole
+  document"), corroborating §3.3–3.4 (the author himself warns it no longer
+  fully matches the current code); `test/` — a browser-harness suite
+  (`driver.js` + 16 files covering doc/multi-selection/modes/search/cursor,
+  comment, scroll, and emacs/sublime keymaps — MZ's equivalent is `node --test`
+  + jsdom, 51 tests); `demo/` example pages; `CHANGELOG.md` showing
+  bug-fix-only releases (5.65.20 in 2025-08 → 5.65.21 in 2026-02), confirming
+  the maintenance-mode assessment in §1. The 4 JS files that differ git↔npm
+  (`mode/dtd`, `mode/gherkin`, `mode/stylus`, `src/line/line_data.js`) differ
+  only in a comment URL (haverbeke.berlin ↔ github.com) — functionally identical.
 - CM5 is MIT-licensed; this analysis re-implements *ideas and API shapes* only.
   Upstream note (CM5 README): *"CodeMirror 6 exists, and is more
   mobile-friendly, more accessible, better designed"* — if MZ ever does the
