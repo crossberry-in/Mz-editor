@@ -133,6 +133,11 @@ write("dist/editor.css", "/* MZ Editor v" + VERSION + " — editor.css + themes.
 const cssMin = await minifyCss(cssBody);
 write("dist/editor.min.css", "/* MZ Editor v" + VERSION + " */\n" + cssMin.code);
 
+/* Keep the GitHub Pages demo self-contained: docs/lib holds byte-identical
+   copies of the minified dist build so docs/ works with no CDN dependency. */
+write("docs/lib/editor.min.js", jsMin.code);
+write("docs/lib/editor.min.css", "/* MZ Editor v" + VERSION + " */\n" + cssMin.code);
+
 console.log("dist/editor.js       " + bundle.length + " bytes");
 console.log("dist/editor.min.js   " + jsMin.code.length + " bytes (" + jsMin.minifier + ")");
 console.log("dist/editor.css      " + cssBody.length + " bytes");

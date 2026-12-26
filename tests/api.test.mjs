@@ -53,6 +53,19 @@ test("playground loads the shipped dist library (no dev server needed)", () => {
   assert.ok(page.includes("CodeEditor.create"));
 });
 
+test("docs demo is self-contained (bundled lib identical to dist, no CDN script)", () => {
+  const page = readFileSync(new URL("../docs/index.html", import.meta.url), "utf8");
+  assert.ok(page.includes('src="lib/editor.min.js"'), "docs demo must load the bundled lib");
+  assert.ok(page.includes('href="lib/editor.min.css"'), "docs demo must load the bundled css");
+  assert.ok(!page.includes('<script src="https://cdn.jsdelivr.net'), "docs demo must not load scripts from the CDN");
+  const distJs = readFileSync(new URL("../dist/editor.min.js", import.meta.url), "utf8");
+  const docsJs = readFileSync(new URL("../docs/lib/editor.min.js", import.meta.url), "utf8");
+  assert.equal(docsJs, distJs);
+  const distCss = readFileSync(new URL("../dist/editor.min.css", import.meta.url), "utf8");
+  const docsCss = readFileSync(new URL("../docs/lib/editor.min.css", import.meta.url), "utf8");
+  assert.equal(docsCss, distCss);
+});
+
 test("no preview sandbox ever grants same-origin in the shipped bundle", () => {
   const dist = readFileSync(new URL("../dist/editor.js", import.meta.url), "utf8");
   assert.ok(dist.includes('sandbox'), "preview sandbox attribute expected");

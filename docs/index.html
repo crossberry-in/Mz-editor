@@ -6,7 +6,7 @@
 <meta name="description" content="MZ Editor — lightweight reusable browser code editor. Live demo, CDN quick start, API reference and usage guide.">
 <title>MZ Editor — Docs &amp; Live Demo</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v1.0.0/dist/editor.min.css">
+<link rel="stylesheet" href="lib/editor.min.css">
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
@@ -43,7 +43,8 @@
   <section class="block" id="demo">
     <h2>Live demo</h2>
     <p class="sub">
-      This editor is running right here, loaded from the same jsDelivr CDN files your project would use.
+      This editor is running right here, loaded from the library files bundled with this site
+      (<code class="inline">docs/lib/</code>, byte-identical to the CDN <code class="inline">dist/</code> build) so the demo never depends on a third-party CDN being reachable.
       The split pane is a sandboxed preview — previewed code is untrusted and runs with
       <code class="inline">allow-scripts</code> only (never <code class="inline">allow-same-origin</code>).
     </p>
@@ -124,7 +125,7 @@
     <div class="grid">
       <div class="card"><h3><a href="usage.html">Usage guide</a></h3><p>CDN and local integration, SRI hashes, options, preview security, and fixes for common errors.</p></div>
       <div class="card"><h3><a href="api.html">API reference</a></h3><p><code class="inline">CodeEditor.create</code> options, every instance method, events, shortcuts and the extension API.</p></div>
-      <div class="card"><h3><a href="https://github.com/crossberry-in/Mz-editor/tree/main/playground">Playground source</a></h3><p>The standalone playground in the repository (same library, local dist files). This docs site itself loads the CDN build.</p></div>
+      <div class="card"><h3><a href="https://github.com/crossberry-in/Mz-editor/tree/main/playground">Playground source</a></h3><p>The standalone playground in the repository (same library, local dist files). This docs site bundles the identical minified build under <code class="inline">docs/lib/</code> so the demo works without any CDN dependency.</p></div>
     </div>
   </section>
 </main>
@@ -135,7 +136,7 @@
   </div>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/gh/crossberry-in/Mz-editor@v1.0.0/dist/editor.min.js"></script>
+<script src="lib/editor.min.js"></script>
 <script src="site.js"></script>
 <script>
 (function () {
@@ -151,9 +152,9 @@ json: "{\n  \"name\": \"mz-editor\",\n  \"version\": \"1.0.0\",\n  \"language\":
   var errorBox = document.getElementById("demo-error");
   if (typeof CodeEditor === "undefined") {
     errorBox.style.display = "block";
-    errorBox.innerHTML = "The MZ Editor script did not load from the CDN " +
-      "(<code>ReferenceError: CodeEditor is not defined</code>). Check your network connection, " +
-      "then reload. The demo loads <code>editor.min.js</code> before this script.";
+    errorBox.innerHTML = "The MZ Editor script did not load " +
+      "(<code>ReferenceError: CodeEditor is not defined</code>). The demo loads the bundled " +
+      "<code>lib/editor.min.js</code> before this script — please hard-refresh (<code>Ctrl+Shift+R</code>) and reload.";
     return;
   }
   document.getElementById("version-badge").textContent = "v" + CodeEditor.version;
