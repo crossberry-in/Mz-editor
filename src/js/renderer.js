@@ -228,6 +228,128 @@ function tokenizeHtml(text) {
   return tokens;
 }
 
+/* Mixed-mode regions inside HTML: <style> bodies are CSS, <script> bodies are
+   JavaScript (the CM5 htmlmixed/multiplex idea, renderer-only). Regions are
+   absolute character ranges into the full text. */
+function htmlMixedRegions(text) {
+  var regions = [];
+  var lower = text.toLowerCase();
+  var idx = 0;
+  while (idx < text.length) {
+    var s = lower.indexOf("<script", idx);
+    var c = lower.indexOf("<style", idx);
+    var pick = -1, lang = null, tag = null;
+    if (s >= 0 && (c < 0 || s < c)) { pick = s; lang = "javascript"; tag = "script"; }
+    else if (c >= 0) { pick = c; lang = "css"; tag = "style"; }
+    if (pick < 0) break;
+    var after = text[pick + 1 + tag.length] || "";
+    if (after !== "" && !/[\s>/]/.test(after)) { idx = pick + 1; continue; }
+    var tagEnd = text.indexOf(">", pick);
+    if (tagEnd < 0) break;
+    if (tag === "script") {
+      var tagText = text.slice(pick, tagEnd + 1);
+      var tm = /type\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tagText);
+      if (tm) {
+        var typeVal = (tm[1] != null ? tm[1] : tm[2] || "").toLowerCase();
+        if (typeVal && typeVal.indexOf("javascript") < 0 && typeVal.indexOf("ecmascript") < 0 && typeVal.indexOf("module") < 0) {
+          idx = tagEnd + 1;
+          continue;
+        }
+      }
+    }
+    var closeAt = lower.indexOf("</" + tag, tagEnd + 1);
+    if (closeAt < 0) closeAt = text.length;
+    if (closeAt > tagEnd + 1) regions.push({ start: tagEnd + 1, end: closeAt, language: lang });
+    idx = closeAt + 2 + tag.length;
+  }
+  return regions;
+}
+
+function htmlRegionAt(text, offset) {
+  var regions = htmlMixedRegions(String(text == null ? "" : text));
+  for (var i = 0; i < regions.length; i++) {
+    if (offset >= regions[i].start && offset <= regions[i].end) return regions[i].language;
+  }
+  return null;
+}
+
+/* Re-tokenize mixed regions with their sub-language tokenizers, splicing the
+   results into the host token stream at character boundaries. */
+function applyMixedRegions(text, tokens, regions) {
+  if (!regions || !regions.length) return tokens;
+  var subTokens = regions.map(function (r) {
+    var fn = BUILTIN_TOKENIZERS[r.language];
+    var list = fn ? fn(text.slice(r.start, r.end)) : [];
+    return list.map(function (t) { return { type: t.type, start: t.start + r.start, end: t.end + r.start }; });
+  });
+  var points = { 0: 1 };
+  points[text.length] = 1;
+  tokens.forEach(function (t) { points[t.start] = 1; points[t.end] = 1; });
+  regions.forEach(function (r) { points[r.start] = 1; points[r.end] = 1; });
+  subTokens.forEach(function (list) {
+    list.forEach(function (t) { points[t.start] = 1; points[t.end] = 1; });
+  });
+  var bounds = Object.keys(points).map(Number).sort(function (a, b) { return a - b; });
+  var out = [];
+  var ti = 0;
+  for (var b = 0; b < bounds.length - 1; b++) {
+    var a = bounds[b], z = bounds[b + 1];
+    if (z <= a) continue;
+    var type = null;
+    for (var r = 0; r < regions.length; r++) {
+      if (a >= regions[r].start && a < regions[r].end) {
+        var list = subTokens[r];
+        type = "plain";
+        for (var k = 0; k < list.length; k++) {
+          if (list[k].start <= a && a < list[k].end) { type = list[k].type; break; }
+        }
+        break;
+      }
+    }
+    if (type === null) {
+      while (ti < tokens.length && tokens[ti].end <= a) ti++;
+      type = ti < tokens.length && tokens[ti].start <= a && a < tokens[ti].end ? tokens[ti].type : "plain";
+    }
+    var last = out[out.length - 1];
+    if (last && last.type === type && last.end === a) last.end = z;
+    else out.push({ type: type, start: a, end: z });
+  }
+  return out;
+}
+
+/* Tokenize with a per-line length cap (CM5 maxHighlightLength idea): lines
+   longer than cap render plain instead of paying tokenizer cost. */
+function tokenizeWithCap(text, fn, cap) {
+  var tokens = [];
+  var lines = text.split("\n");
+  var starts = [];
+  var off = 0;
+  for (var i = 0; i < lines.length; i++) { starts.push(off); off += lines[i].length + 1; }
+  var runStart = -1, runEnd = -1;
+  function flushRun() {
+    if (runStart < 0) return;
+    var sub = fn(text.slice(runStart, runEnd));
+    for (var k = 0; k < sub.length; k++) {
+      tokens.push({ type: sub[k].type, start: sub[k].start + runStart, end: sub[k].end + runStart });
+    }
+    runStart = -1;
+    runEnd = -1;
+  }
+  for (i = 0; i < lines.length; i++) {
+    var ls = starts[i], le = ls + lines[i].length;
+    if (lines[i].length > cap) {
+      flushRun();
+      if (le > ls) tokens.push({ type: "plain", start: ls, end: le });
+    } else {
+      if (runStart < 0) runStart = ls;
+      runEnd = i < lines.length - 1 ? le + 1 : le;
+    }
+  }
+  flushRun();
+  tokens.sort(function (x, y) { return x.start - y.start; });
+  return tokens;
+}
+
 function tokenizeCss(text) {
   var tokens = [];
   var i = 0, n = text.length, depth = 0, expectProp = true;
@@ -335,7 +457,7 @@ var BUILTIN_TOKENIZERS = {
   json: tokenizeJson
 };
 
-function tokenize(text, language, customTokenizer) {
+function tokenize(text, language, customTokenizer, maxHighlightLength) {
   text = String(text == null ? "" : text);
   if (typeof customTokenizer === "function") {
     var raw = customTokenizer(text) || [];
@@ -353,7 +475,12 @@ function tokenize(text, language, customTokenizer) {
     return out.length ? out : (text ? [{ type: "plain", start: 0, end: text.length }] : []);
   }
   var fn = BUILTIN_TOKENIZERS[language];
-  if (fn) return fn(text);
+  if (fn) {
+    var cap = parseInt(maxHighlightLength, 10) || 0;
+    var tokens = cap > 0 ? tokenizeWithCap(text, fn, cap) : fn(text);
+    if (language === "html") tokens = applyMixedRegions(text, tokens, htmlMixedRegions(text));
+    return tokens;
+  }
   return text ? [{ type: "plain", start: 0, end: text.length }] : [];
 }
 
@@ -365,12 +492,20 @@ function tokenize(text, language, customTokenizer) {
 function renderHighlighted(text, language, options) {
   text = String(text == null ? "" : text);
   options = options || {};
-  var tokens = tokenize(text, language, options.customTokenizer);
+  var tokens = tokenize(text, language, options.customTokenizer, options.maxHighlightLength);
   var ranges = (options.highlights || []).filter(function (r) {
     return r && r.end > r.start && r.start < text.length && r.end > 0;
   }).map(function (r) {
     return { start: Math.max(0, r.start), end: Math.min(text.length, r.end), className: r.className || "mz-mark" };
   });
+  if (options.trailingWhitespace && text) {
+    var twOff = 0;
+    text.split("\n").forEach(function (ln) {
+      var m = /[ \t]+$/.exec(ln);
+      if (m) ranges.push({ start: twOff + m.index, end: twOff + ln.length, className: "mz-tw" });
+      twOff += ln.length + 1;
+    });
+  }
   if (!text) return "";
   var bracketMap = options.colorizeBrackets ? bracketDepthMap(text, language) : null;
   /* elementary segments between all boundaries */
@@ -435,6 +570,127 @@ function findMatches(text, query, options) {
     idx = hay.indexOf(needle, idx + Math.max(1, needle.length));
   }
   return out;
+}
+
+/* CM5-style change objects: diff two snapshots into {from,to,text,removed,origin}
+   plus character offsets (fromOffset/toOffset). Positions are MZ Pos
+   {line, column} (1-based), matching offsetToLineCol. */
+function computeChange(oldText, newText, origin) {
+  oldText = String(oldText == null ? "" : oldText);
+  newText = String(newText == null ? "" : newText);
+  var limit = Math.min(oldText.length, newText.length);
+  var p = 0;
+  while (p < limit && oldText[p] === newText[p]) p++;
+  var maxSuf = limit - p;
+  var s = 0;
+  while (s < maxSuf && oldText[oldText.length - 1 - s] === newText[newText.length - 1 - s]) s++;
+  var fromOffset = p;
+  var toOffset = oldText.length - s;
+  var insEnd = newText.length - s;
+  return {
+    from: offsetToLineCol(oldText, fromOffset),
+    to: offsetToLineCol(oldText, toOffset),
+    text: newText.slice(fromOffset, insEnd).split("\n"),
+    removed: oldText.slice(fromOffset, toOffset).split("\n"),
+    origin: origin || "input",
+    fromOffset: fromOffset,
+    toOffset: toOffset
+  };
+}
+
+/* Adjust a [from,to) offset range through a change (marker/bookmark tracking).
+   Mirrors adjust_range in src/mozhi/utils.mz. */
+function adjustRangeOffsets(fromOff, toOff, changeFrom, changeTo, insLen) {
+  var delta = insLen - (changeTo - changeFrom);
+  if (toOff <= changeFrom) return [fromOff, toOff];
+  if (fromOff >= changeTo) return [fromOff + delta, toOff + delta];
+  var newFrom = fromOff > changeFrom ? changeFrom + insLen : fromOff;
+  var newTo = toOff < changeTo ? changeFrom + insLen : toOff + delta;
+  if (newTo < newFrom) newTo = newFrom;
+  return [newFrom, newTo];
+}
+
+function changeCharClass(ch) {
+  if (!ch) return 0;
+  if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r") return 0;
+  if (isWordChar(ch)) return 1;
+  return 2;
+}
+
+function wordLeftOffset(text, offset) {
+  var i = Math.max(0, Math.min(offset, text.length));
+  while (i > 0 && !isWordChar(text[i - 1])) i--;
+  while (i > 0 && isWordChar(text[i - 1])) i--;
+  return i;
+}
+
+function wordRightOffset(text, offset) {
+  var i = Math.max(0, Math.min(offset, text.length));
+  while (i < text.length && !isWordChar(text[i])) i++;
+  while (i < text.length && isWordChar(text[i])) i++;
+  return i;
+}
+
+function groupLeftOffset(text, offset) {
+  var i = Math.max(0, Math.min(offset, text.length));
+  if (i === 0) return 0;
+  var cls = changeCharClass(text[i - 1]);
+  i--;
+  while (i > 0 && changeCharClass(text[i - 1]) === cls) i--;
+  return i;
+}
+
+function groupRightOffset(text, offset) {
+  var i = Math.max(0, Math.min(offset, text.length));
+  if (i >= text.length) return text.length;
+  var cls = changeCharClass(text[i]);
+  i++;
+  while (i < text.length && changeCharClass(text[i]) === cls) i++;
+  return i;
+}
+
+/* Stateful search cursor (CM5 getSearchCursor analogue). String queries use
+   findMatches; RegExp queries are matched globally without wrapping. */
+function createSearchCursor(text, query, options) {
+  options = options || {};
+  text = String(text == null ? "" : text);
+  var matches = [];
+  if (query instanceof RegExp) {
+    var flags = query.flags.indexOf("g") >= 0 ? query.flags : query.flags + "g";
+    var re = new RegExp(query.source, flags.replace("y", ""));
+    var m;
+    while ((m = re.exec(text)) !== null) {
+      if (m[0].length === 0) {
+        re.lastIndex = m.index + 1;
+        if (re.lastIndex > text.length) break;
+        continue;
+      }
+      matches.push({ start: m.index, end: m.index + m[0].length });
+      if (matches.length > 100000) break;
+    }
+  } else if (query) {
+    matches = findMatches(text, String(query), options);
+  }
+  var index = -1;
+  var startAt = Math.max(0, Math.min(parseInt(options.fromOffset, 10) || 0, text.length));
+  while (index + 1 < matches.length && matches[index + 1].start < startAt) index++;
+  return {
+    findNext: function () {
+      if (index + 1 >= matches.length) return false;
+      index++;
+      return true;
+    },
+    findPrevious: function () {
+      if (index <= 0) return false;
+      index--;
+      return true;
+    },
+    current: function () { return index >= 0 && index < matches.length; },
+    from: function () { return index >= 0 ? offsetToLineCol(text, matches[index].start) : null; },
+    to: function () { return index >= 0 ? offsetToLineCol(text, matches[index].end) : null; },
+    offsets: function () { return index >= 0 ? { start: matches[index].start, end: matches[index].end } : null; },
+    matchCount: function () { return matches.length; }
+  };
 }
 
 var BRACKET_PAIRS = { "(": ")", "[": "]", "{": "}", "<": ">" };
@@ -709,6 +965,11 @@ function htmlTagToClose(text, offset) {
 
 function getCompletionContext(text, offset, language) {
   offset = Math.max(0, Math.min(offset, text.length));
+  /* Mixed-mode HTML: inside <script>/<style> regions, complete as JS/CSS. */
+  if (language === "html") {
+    var regionLang = htmlRegionAt(text, offset);
+    if (regionLang && regionLang !== language) return getCompletionContext(text, offset, regionLang);
+  }
   var word = scanBackWords(text, offset, language === "css" || language === "html");
   if (language === "html") {
     var lt = text.lastIndexOf("<", Math.max(0, offset - 1));
@@ -848,6 +1109,13 @@ var LANGUAGE_SNIPPETS = {
 function getCompletions(text, offset, language, options) {
   options = options || {};
   var limit = options.limit || 12;
+  /* Mixed-mode HTML: complete inside <script>/<style> as JS/CSS. */
+  if (language === "html") {
+    var regionLanguage = htmlRegionAt(text, offset);
+    if (regionLanguage && regionLanguage !== language) {
+      return getCompletions(text, offset, regionLanguage, options);
+    }
+  }
   var ctx = getCompletionContext(text, offset, language);
   var prefix = ctx.prefix || "";
   var items = [];

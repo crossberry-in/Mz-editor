@@ -92,3 +92,29 @@ pub fn leading_spaces(line) {
 pub fn indent_string(line) {
     return repeat_text(" ", leading_spaces(line))
 }
+
+# Adjust a [from_off, to_off) character range through a change (marker and
+# bookmark tracking). ch_from/ch_to are the replaced range in the old text;
+# ins_len is the length of the inserted text. Returns [new_from, new_to] as
+# a two-element list. Mirrors adjustRangeOffsets in src/js/renderer.js.
+pub fn adjust_range(from_off, to_off, ch_from, ch_to, ins_len) {
+    let delta = ins_len - (ch_to - ch_from)
+    if to_off <= ch_from {
+        return [from_off, to_off]
+    }
+    if from_off >= ch_to {
+        return [from_off + delta, to_off + delta]
+    }
+    let new_from = from_off
+    if from_off > ch_from {
+        new_from = ch_from + ins_len
+    }
+    let new_to = to_off + delta
+    if to_off < ch_to {
+        new_to = ch_from + ins_len
+    }
+    if new_to < new_from {
+        new_to = new_from
+    }
+    return [new_from, new_to]
+}

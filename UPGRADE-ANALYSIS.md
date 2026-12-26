@@ -216,6 +216,15 @@ Legend: ✅ have · 🟡 partial/lite · ❌ missing · ⛔ blocked by textarea 
 
 ## 6. Upgrade roadmap (phased)
 
+> **Status (2026-12-26): Phase 1 and Phase 2 are implemented in MZ Editor v1.1.0**
+> (change pipeline + `beforeChange`, `changes` batching, `operation()`, `replaceRange()`,
+> text markers/bookmarks, gutter markers + `gutterClick`, `extraKeys`/`addKeyMap()` with
+> CM5-style named commands, placeholder/rulers/trailing-whitespace, monokai + solarized
+> themes, SearchCursor API, mixed-mode HTML highlighting/completion, linter API with
+> squiggles + gutter dots, headless `CodeEditor.highlight()`, `isClean()`/`markClean()`,
+> `optionChange`/`overwriteToggle` events, highlight-length cap). Phase 3 remains an
+> explicit decision gate; Phase 4 (diff view, lazy language packs) is still open.
+
 ### Phase 1 — API parity quick wins (no architecture change, S–M each)
 Adopt CM5 *concepts* that fit the textarea model:
 

@@ -1,6 +1,6 @@
 {
   "name": "mz-editor",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "MZ Editor — a lightweight, reusable, CDN-ready browser code editor library. Mozhi-first core (src/mozhi/*.mz) with a JavaScript browser bridge (src/js/). No runtime dependencies and no build step required for CDN users.",
   "license": "MIT",

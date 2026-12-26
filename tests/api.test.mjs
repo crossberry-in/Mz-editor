@@ -9,7 +9,7 @@ const CodeEditor = require("../dist/editor.js");
 test("public API shape", () => {
   assert.equal(typeof CodeEditor.create, "function");
   assert.equal(typeof CodeEditor.registerLanguage, "function");
-  assert.equal(CodeEditor.version, "1.0.0");
+  assert.equal(CodeEditor.version, "1.1.0");
   assert.deepEqual(CodeEditor.languages(), ["html", "css", "javascript", "mozhi", "json"]);
 });
 
