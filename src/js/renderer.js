@@ -372,6 +372,7 @@ function renderHighlighted(text, language, options) {
     return { start: Math.max(0, r.start), end: Math.min(text.length, r.end), className: r.className || "mz-mark" };
   });
   if (!text) return "";
+  var bracketMap = options.colorizeBrackets ? bracketDepthMap(text, language) : null;
   /* elementary segments between all boundaries */
   var points = { 0: 1, [text.length]: 1 };
   tokens.forEach(function (t) { points[t.start] = 1; points[t.end] = 1; });
@@ -396,7 +397,8 @@ function renderHighlighted(text, language, options) {
     var tokType = ti < tokens.length && tokens[ti].start <= a && a < tokens[ti].end ? tokens[ti].type : "plain";
     var classes = ranges.filter(function (r) { return r.start <= a && a < r.end; })
       .map(function (r) { return r.className; }).sort().join(" ");
-    var sig = tokType + "|" + classes;
+    var bracketClass = bracketMap && bracketMap[a] ? bracketMap[a] : "";
+    var sig = tokType + "|" + bracketClass + "|" + classes;
     if (sig !== runSig) { flushRun(); runSig = sig; }
     runHtml += escapeHtml(text.slice(a, z));
   }
@@ -633,4 +635,453 @@ function commentPrefixFor(language) {
     case "html": return { prefix: "<!--", suffix: "-->" };
     default: return null;
   }
+}
+
+/* ---------------- autocomplete engine (mirrors src/mozhi/autocomplete.mz) ---------------- */
+
+var HTML_TAGS = ["div","span","p","a","ul","ol","li","table","thead","tbody","tr","td","th","form","input","button","label","select","option","textarea","img","video","audio","source","header","footer","main","section","article","nav","h1","h2","h3","h4","h5","h6","html","head","body","title","meta","link","script","style","svg","path","br","hr","strong","em","small","pre","code","blockquote"];
+var HTML_VOID_TAGS = { br:1, hr:1, img:1, input:1, meta:1, link:1, source:1, area:1, base:1, col:1, embed:1, track:1, wbr:1 };
+var HTML_GLOBAL_ATTRS = ["class","id","style","title","lang","dir","hidden","tabindex","role","onclick","oninput","onchange"];
+var HTML_TAG_ATTRS = {
+  a: ["href","target","rel","download"], img: ["src","alt","width","height","loading"],
+  input: ["type","name","value","placeholder","checked","required","disabled","min","max","step"],
+  form: ["action","method"], button: ["type","disabled","name","value"],
+  select: ["name","required","multiple"], option: ["value","selected","disabled"],
+  textarea: ["name","rows","cols","placeholder","required"],
+  label: ["for"], meta: ["charset","name","content"], link: ["rel","href","type"],
+  script: ["src","defer","async","type"], video: ["src","controls","autoplay","loop","muted","poster"],
+  audio: ["src","controls","autoplay","loop"], source: ["src","type"],
+  td: ["colspan","rowspan"], th: ["scope","colspan","rowspan"], svg: ["viewBox","fill","xmlns"]
+};
+var CSS_PROPERTIES = ["align-items","background","background-color","border","border-radius","bottom","box-shadow","box-sizing","color","content","cursor","display","flex","flex-direction","flex-wrap","font-family","font-size","font-weight","gap","grid-template-columns","height","justify-content","left","letter-spacing","line-height","list-style","margin","margin-top","margin-bottom","margin-left","margin-right","max-height","max-width","min-height","min-width","opacity","overflow","overflow-x","overflow-y","padding","padding-top","padding-bottom","padding-left","padding-right","position","right","text-align","text-decoration","text-transform","top","transform","transition","vertical-align","visibility","white-space","width","z-index"];
+var CSS_VALUES = {
+  "position": ["static","relative","absolute","fixed","sticky"],
+  "display": ["block","inline","inline-block","flex","inline-flex","grid","none","table","table-cell"],
+  "justify-content": ["flex-start","flex-end","center","space-between","space-around","space-evenly","stretch"],
+  "align-items": ["stretch","flex-start","flex-end","center","baseline"],
+  "text-align": ["left","right","center","justify","start","end"],
+  "color": ["black","white","red","green","blue","yellow","orange","purple","pink","gray","grey","transparent","currentColor"],
+  "background-color": ["black","white","red","green","blue","yellow","orange","purple","pink","gray","grey","transparent"],
+  "overflow": ["visible","hidden","scroll","auto"], "overflow-x": ["visible","hidden","scroll","auto"], "overflow-y": ["visible","hidden","scroll","auto"],
+  "box-sizing": ["content-box","border-box"], "white-space": ["normal","nowrap","pre","pre-wrap","pre-line"],
+  "font-weight": ["normal","bold","lighter","bolder","100","200","300","400","500","600","700","800","900"],
+  "cursor": ["pointer","default","move","text","wait","not-allowed"], "visibility": ["visible","hidden","collapse"],
+  "flex-direction": ["row","row-reverse","column","column-reverse"], "flex-wrap": ["nowrap","wrap","wrap-reverse"]
+};
+var JS_GLOBALS = ["console","document","window","Math","JSON","Object","Array","String","Number","Boolean","Promise","Error","Date","RegExp","Map","Set","Symbol","parseInt","parseFloat","isNaN","encodeURIComponent","decodeURIComponent","setTimeout","setInterval","clearTimeout","clearInterval","alert","fetch","localStorage","navigator","location","history"];
+var JS_MEMBERS = {
+  console: ["log","warn","error","info","table","dir"], document: ["getElementById","querySelector","querySelectorAll","createElement","body","head","title","addEventListener","cookie"],
+  window: ["addEventListener","innerWidth","innerHeight","location","navigator","localStorage","scrollTo","alert"],
+  Math: ["floor","ceil","round","random","max","min","PI","E","abs","pow","sqrt","sin","cos"],
+  JSON: ["parse","stringify"], Promise: ["resolve","reject","all","race"],
+  Object: ["keys","values","entries","assign","freeze"], Array: ["isArray","from","of"]
+};
+var JS_GENERIC_MEMBERS = ["length","push","pop","slice","map","filter","forEach","reduce","find","includes","indexOf","join","split","trim","toUpperCase","toLowerCase","addEventListener","getAttribute","setAttribute","appendChild","remove","focus","click","then","catch","finally"];
+var MZ_BUILTINS = ["echo","print","input","len","typeof","int","float","string","sqrt","abs","floor","ceil","read_file","write_file","file_exists","list_dir","run","run_mz"];
+var MZ_METHODS = ["length","upper","lower","trim","reverse","contains","starts_with","ends_with","replace","split","len","push","pop","keys","values","has","set","delete"];
+var JSON_COMMON_KEYS = ["name","version","description","license","author","main","type","private","dependencies","scripts","language","theme","value","id","title","text","items","data","result","count","total","enabled","createdAt","updatedAt"];
+
+function completionItem(label, kind, insertText, detail) {
+  return { label: label, kind: kind, insertText: insertText == null ? label : insertText, detail: detail || "" };
+}
+
+function scanBackWords(text, offset, allowDash) {
+  var start = offset;
+  while (start > 0) {
+    var c = text[start - 1];
+    if (/[A-Za-z0-9_$]/.test(c) || (allowDash && c === "-")) start--;
+    else break;
+  }
+  return { prefix: text.slice(start, offset), start: start };
+}
+
+function htmlTagToClose(text, offset) {
+  var lt = text.lastIndexOf("<", offset - 1);
+  if (lt < 0) return null;
+  var segment = text.slice(lt, offset);
+  if (segment.indexOf(">") >= 0 || segment.indexOf("</") === 0) return null;
+  var m = /^<([A-Za-z][A-Za-z0-9-]*)/.exec(segment);
+  if (!m) return null;
+  if (/\/\s*$/.test(segment)) return null;
+  var name = m[1].toLowerCase();
+  return HTML_VOID_TAGS[name] ? null : name;
+}
+
+function getCompletionContext(text, offset, language) {
+  offset = Math.max(0, Math.min(offset, text.length));
+  var word = scanBackWords(text, offset, language === "css" || language === "html");
+  if (language === "html") {
+    var lt = text.lastIndexOf("<", Math.max(0, offset - 1));
+    if (lt >= 0) {
+      var segment = text.slice(lt, offset);
+      if (segment.indexOf(">") < 0) {
+        var rest = segment.slice(1);
+        if (rest.indexOf('"') < 0 && rest.indexOf("'") < 0) {
+          if (rest.charAt(0) === "/") {
+            return { kind: "tag", subtype: "close", prefix: word.prefix, start: word.start };
+          }
+          var tm = /^([A-Za-z][A-Za-z0-9-]*)/.exec(rest);
+          if (!tm || !/\s/.test(rest.slice(tm ? tm[1].length : 0))) {
+            return { kind: "tag", subtype: "open", prefix: word.prefix, start: word.start, tagName: tm ? tm[1].toLowerCase() : "" };
+          }
+          return { kind: "attribute", prefix: word.prefix, start: word.start, tagName: tm[1].toLowerCase() };
+        }
+      }
+    }
+    return { kind: "word", prefix: word.prefix, start: word.start };
+  }
+  if (language === "css") {
+    var depth = 0, delim = -1, i = 0;
+    while (i < offset) {
+      var c = text[i];
+      if (c === '"' || c === "'") { i = scanString(text, i); continue; }
+      if (c === "/" && text[i + 1] === "*") { var e = text.indexOf("*/", i + 2); i = e < 0 ? offset : Math.min(e + 2, offset); continue; }
+      if (c === "{") { depth++; delim = i; }
+      else if (c === "}") { depth--; delim = i; }
+      else if (c === ";") { delim = i; }
+      i++;
+    }
+    if (depth <= 0) return { kind: "css-selector", prefix: word.prefix, start: word.start };
+    var seg = text.slice(delim + 1, offset);
+    var colon = seg.indexOf(":");
+    if (colon >= 0) {
+      return { kind: "css-value", property: seg.slice(0, colon).trim().toLowerCase(), prefix: word.prefix, start: word.start };
+    }
+    return { kind: "css-property", prefix: word.prefix, start: word.start };
+  }
+  if (language === "json") {
+    var j = 0;
+    while (j < offset) {
+      if (text[j] === '"') {
+        var end = scanString(text, j);
+        if (offset > j && offset <= end) {
+          var q = j + 1, closedAt = -1;
+          while (q < text.length && text[q] !== "\n") {
+            if (text[q] === "\\") { q += 2; continue; }
+            if (text[q] === '"') { closedAt = q; break; }
+            q++;
+          }
+          var isKey;
+          if (closedAt >= 0) {
+            var k = closedAt + 1;
+            while (k < text.length && isSpace(text[k])) k++;
+            isKey = text[k] === ":";
+          } else {
+            /* Still typing the string: the previous non-space char decides —
+               after { or , it is a key, after : it is a value. */
+            var p = j - 1;
+            while (p >= 0 && isSpace(text[p])) p--;
+            isKey = text[p] === "{" || text[p] === ",";
+          }
+          return { kind: isKey ? "json-key" : "json-value", prefix: text.slice(j + 1, offset), start: j + 1 };
+        }
+        j = end; continue;
+      }
+      j++;
+    }
+    return { kind: "word", prefix: word.prefix, start: word.start };
+  }
+  /* member access: obj.prefix */
+  if ((language === "javascript" || language === "mozhi") && word.start > 0 && text[word.start - 1] === ".") {
+    var objScan = scanBackWords(text.slice(0, word.start - 1), word.start - 1, false);
+    return { kind: "member", prefix: word.prefix, start: word.start, objectName: objScan.prefix };
+  }
+  return { kind: "word", prefix: word.prefix, start: word.start };
+}
+
+function documentWordSuggestions(text, exclude) {
+  var counts = {}, order = [];
+  var re = /[A-Za-z][A-Za-z0-9_-]{1,}/g, m;
+  while ((m = re.exec(text)) !== null) {
+    var w = m[0];
+    if (w === exclude) continue;
+    if (!counts[w]) { counts[w] = 0; order.push(w); }
+    counts[w]++;
+  }
+  return order.sort(function (a, b) {
+    return counts[b] - counts[a] || order.indexOf(a) - order.indexOf(b);
+  });
+}
+
+var LANGUAGE_SNIPPETS = {
+  html: [
+    completionItem("div", "snippet", "div>\n\t$0\n</div>", "element"),
+    completionItem("ul", "snippet", "ul>\n\t<li>$0</li>\n</ul>", "list"),
+    completionItem("a", "snippet", "a href=\"#\">$0</a>", "link"),
+    completionItem("img", "snippet", "img src=\"\" alt=\"\">$0", "image"),
+    completionItem("input", "snippet", "input type=\"text\" placeholder=\"\">$0", "input"),
+    completionItem("form", "snippet", "form>\n\t$0\n</form>", "form"),
+    completionItem("button", "snippet", "button type=\"button\">$0</button>", "button"),
+    completionItem("section", "snippet", "section>\n\t$0\n</section>", "section"),
+    completionItem("table", "snippet", "table>\n\t$0\n</table>", "table"),
+    completionItem("!doctype", "snippet", "<!doctype html>\n<html lang=\"en\">\n<head>\n\t<meta charset=\"utf-8\">\n\t<title>$0</title>\n</head>\n<body>\n\t\n</body>\n</html>", "page skeleton")
+  ],
+  css: [
+    completionItem("flex-center", "snippet", "display: flex;\njustify-content: center;\nalign-items: center;$0", "center with flex"),
+    completionItem("media", "snippet", "@media (max-width: 640px) {\n\t$0\n}", "@media query"),
+    completionItem("card", "snippet", "border: 1px solid #${1:ddd};\nborder-radius: ${2:8px};\npadding: $0;", "card styles")
+  ],
+  javascript: [
+    completionItem("fn", "snippet", "function ${1:name}(${2:args}) {\n\t$0\n}", "function"),
+    completionItem("arrow", "snippet", "const ${1:name} = (${2:args}) => {\n\t$0\n};", "arrow function"),
+    completionItem("for", "snippet", "for (let i = 0; i < ${1:length}; i++) {\n\t$0\n}", "for loop"),
+    completionItem("forof", "snippet", "for (const ${1:item} of ${2:items}) {\n\t$0\n}", "for…of"),
+    completionItem("if", "snippet", "if (${1:condition}) {\n\t$0\n}", "if"),
+    completionItem("clg", "snippet", "console.log(${1:value});$0", "console.log"),
+    completionItem("domid", "snippet", "document.getElementById(\"${1:id}\")$0", "getElementById"),
+    completionItem("addevent", "snippet", "addEventListener(\"${1:click}\", (${2:event}) => {\n\t$0\n});", "event listener")
+  ],
+  mozhi: [
+    completionItem("fn", "snippet", "fn ${1:name}(${2:args}) {\n\t$0\n}", "function"),
+    completionItem("if", "snippet", "if ${1:condition} {\n\t$0\n}", "if"),
+    completionItem("forin", "snippet", "for ${1:item} in ${2:items} {\n\t$0\n}", "for-in"),
+    completionItem("echo", "snippet", "echo(${1:message})$0", "echo"),
+    completionItem("let", "snippet", "let ${1:name} = ${2:value}$0", "let declaration")
+  ],
+  json: [
+    completionItem("obj", "snippet", "{\n\t\"${1:key}\": ${2:value}$0\n}", "object"),
+    completionItem("arr", "snippet", "[\n\t$0\n]", "array")
+  ],
+  plaintext: []
+};
+
+function getCompletions(text, offset, language, options) {
+  options = options || {};
+  var limit = options.limit || 12;
+  var ctx = getCompletionContext(text, offset, language);
+  var prefix = ctx.prefix || "";
+  var items = [];
+  var seen = {};
+  function add(item) {
+    var key = item.kind + ":" + item.label;
+    if (seen[key]) return;
+    seen[key] = 1;
+    items.push(item);
+  }
+  function addWords(words, kind, detail) {
+    (words || []).forEach(function (w) { add(completionItem(w, kind, w, detail)); });
+  }
+  function addSnippets(lang) {
+    (LANGUAGE_SNIPPETS[lang] || []).forEach(function (s) {
+      add({ label: s.label, kind: "snippet", insertText: s.insertText, detail: s.detail });
+    });
+  }
+
+  if (ctx.kind === "tag") {
+    addWords(HTML_TAGS, "tag", "HTML element");
+    if (ctx.subtype === "open") addSnippets("html");
+  } else if (ctx.kind === "attribute") {
+    addWords(HTML_GLOBAL_ATTRS, "attribute", "global attribute");
+    addWords(HTML_TAG_ATTRS[ctx.tagName] || [], "attribute", "<" + (ctx.tagName || "") + "> attribute");
+  } else if (ctx.kind === "css-property") {
+    addWords(CSS_PROPERTIES, "property", "CSS property");
+    addSnippets("css");
+  } else if (ctx.kind === "css-value") {
+    addWords(CSS_VALUES[ctx.property] || [], "value", ctx.property + " value");
+    if (!CSS_VALUES[ctx.property]) addWords(["auto","none","inherit","initial","unset"], "value", "CSS value");
+  } else if (ctx.kind === "css-selector") {
+    addWords([":root",":hover",":focus",":first-child",":last-child",":nth-child()",":not()",":before",":after","@media","@keyframes"], "selector", "selector");
+    addSnippets("css");
+  } else if (ctx.kind === "json-key") {
+    addWords(JSON_COMMON_KEYS, "property", "JSON key");
+    addSnippets("json");
+  } else if (ctx.kind === "json-value") {
+    addWords(["true","false","null"], "keyword", "JSON literal");
+  } else if (ctx.kind === "member") {
+    if (language === "mozhi") addWords(MZ_METHODS, "method", "method");
+    else {
+      addWords(JS_MEMBERS[ctx.objectName] || [], "method", ctx.objectName ? ctx.objectName + "()" : "method");
+      addWords(JS_GENERIC_MEMBERS, "method", "method");
+    }
+  } else {
+    /* word context */
+    if (language === "javascript") {
+      addWords(Object.keys(JS_KEYWORDS), "keyword", "keyword");
+      addWords(JS_GLOBALS, "variable", "global");
+      addSnippets("javascript");
+    } else if (language === "mozhi") {
+      addWords(Object.keys(MZ_KEYWORDS), "keyword", "keyword");
+      addWords(MZ_BUILTINS, "function", "built-in");
+      addSnippets("mozhi");
+    } else if (language === "json") {
+      addWords(JSON_COMMON_KEYS, "property", "JSON key");
+      addWords(["true","false","null"], "keyword", "JSON literal");
+      addSnippets("json");
+    } else if (language === "html") {
+      addWords(HTML_TAGS, "tag", "HTML element");
+      addSnippets("html");
+    } else if (language === "css") {
+      addWords(CSS_PROPERTIES, "property", "CSS property");
+      addSnippets("css");
+    }
+    /* document words (crucial for txt/plaintext, useful everywhere) */
+    documentWordSuggestions(text, prefix).slice(0, 24).forEach(function (w) {
+      add(completionItem(w, "word", w, "in document"));
+    });
+  }
+
+  var fold = prefix.toLowerCase();
+  function startsWithFold(s) { return fold === "" || s.toLowerCase().indexOf(fold) === 0; }
+  function containsFold(s) { return fold !== "" && s.toLowerCase().indexOf(fold) >= 0; }
+  var matched = items.filter(function (it) { return startsWithFold(it.label); });
+  if (matched.length < 3 && fold) {
+    items.forEach(function (it) {
+      if (matched.indexOf(it) < 0 && containsFold(it.label)) matched.push(it);
+    });
+  }
+  return { context: ctx, items: matched.slice(0, limit) };
+}
+
+/* Expand $1 / ${1:default} / $0 tab-stops into text + stop ranges. */
+function expandSnippet(snippet) {
+  var stops = [], out = "", last = 0;
+  var re = /\$\{(\d+):([^}]*)\}|\$(\d+)/g, m;
+  while ((m = re.exec(snippet)) !== null) {
+    out += snippet.slice(last, m.index);
+    var isPlaceholder = m[1] !== undefined;
+    var index = isPlaceholder ? parseInt(m[1], 10) : parseInt(m[3], 10);
+    var replacement = isPlaceholder ? m[2] : "";
+    stops.push({ index: index, start: out.length, end: out.length + replacement.length });
+    out += replacement;
+    last = re.lastIndex;
+  }
+  out += snippet.slice(last);
+  stops.sort(function (a, b) {
+    var ka = a.index === 0 ? 1e9 : a.index, kb = b.index === 0 ? 1e9 : b.index;
+    return ka - kb;
+  });
+  return { text: out, stops: stops };
+}
+
+/* ---------------- line operations & formatting ---------------- */
+
+function touchedLineRange(text, start, end) {
+  var s = offsetToLineCol(text, start);
+  var e = offsetToLineCol(text, end);
+  var first = s.line - 1;
+  var last = e.line - 1;
+  if (end > start && e.column === 1) last -= 1;
+  if (last < first) last = first;
+  return { first: first, last: last, startColumn: s.column, endColumn: e.column };
+}
+
+function duplicateLines(text, start, end) {
+  var lines = text.split("\n");
+  var range = touchedLineRange(text, start, end);
+  var block = lines.slice(range.first, range.last + 1);
+  lines.splice.apply(lines, [range.last + 1, 0].concat(block));
+  return { text: lines.join("\n"), start: start, end: end };
+}
+
+function deleteLines(text, start, end) {
+  var lines = text.split("\n");
+  var range = touchedLineRange(text, start, end);
+  lines.splice(range.first, range.last - range.first + 1);
+  var newText = lines.join("\n");
+  var cursor = Math.min(lineColToOffset(text, range.first + 1, 1), newText.length);
+  return { text: newText, start: cursor, end: cursor };
+}
+
+function moveLines(text, start, end, direction) {
+  var lines = text.split("\n");
+  var range = touchedLineRange(text, start, end);
+  var dir = direction < 0 ? -1 : 1;
+  if (dir < 0 && range.first === 0) return { text: text, start: start, end: end };
+  if (dir > 0 && range.last >= lines.length - 1) return { text: text, start: start, end: end };
+  var block = lines.splice(range.first, range.last - range.first + 1);
+  if (dir < 0) lines.splice.apply(lines, [range.first - 1, 0].concat(block));
+  else lines.splice.apply(lines, [range.first + 1, 0].concat(block));
+  var newText = lines.join("\n");
+  var newStart = lineColToOffset(newText, range.first + dir + 1, range.startColumn);
+  var newEnd = lineColToOffset(newText, range.last + dir + 1, range.endColumn);
+  return { text: newText, start: newStart, end: newEnd };
+}
+
+function transformSelectionCase(text, start, end, upper) {
+  var slice = text.slice(start, end);
+  var changed = upper ? slice.toUpperCase() : slice.toLowerCase();
+  return {
+    text: text.slice(0, start) + changed + text.slice(end),
+    start: start, end: start + changed.length
+  };
+}
+
+function formatDocument(text, tabSize, language) {
+  var unit = indentUnit(tabSize, "");
+  var lines = text.split("\n");
+  var out = [];
+  if (language === "html") {
+    var depth = 0;
+    lines.forEach(function (line) {
+      var trimmed = line.trim();
+      if (!trimmed) { out.push(""); return; }
+      var startsClose = /^<\//.test(trimmed);
+      var useDepth = Math.max(0, depth - (startsClose ? 1 : 0));
+      var indent = "";
+      for (var i = 0; i < useDepth; i++) indent += unit;
+      out.push(indent + trimmed);
+      var tags = trimmed.match(/<[^>]*>/g) || [];
+      tags.forEach(function (tag) {
+        if (/^<!/.test(tag) || /^<\?/.test(tag)) return;
+        var m = /^<\s*(\/?)\s*([A-Za-z][A-Za-z0-9-]*)/.exec(tag);
+        if (!m) return;
+        var name = m[2].toLowerCase();
+        if (m[1] === "/") depth = Math.max(0, depth - 1);
+        else if (!HTML_VOID_TAGS[name] && !/\/>$/.test(tag)) depth++;
+      });
+    });
+    return out.join("\n");
+  }
+  var tokens = tokenize(text, language, null);
+  var deltaByLine = {};
+  tokens.forEach(function (tok) {
+    if (tok.type !== "punctuation" && tok.type !== "operator") return;
+    var slice = text.slice(tok.start, tok.end);
+    var line = offsetToLineCol(text, tok.start).line - 1;
+    var delta = 0;
+    for (var i = 0; i < slice.length; i++) {
+      var ch = slice[i];
+      if (ch === "{" || ch === "(" || ch === "[") delta++;
+      else if (ch === "}" || ch === ")" || ch === "]") delta--;
+    }
+    if (delta) deltaByLine[line] = (deltaByLine[line] || 0) + delta;
+  });
+  var depth2 = 0;
+  lines.forEach(function (line, idx) {
+    var trimmed = line.trim();
+    if (!trimmed) { out.push(""); return; }
+    var first = trimmed[0];
+    var useDepth = depth2;
+    if (first === "}" || first === ")" || first === "]") useDepth = Math.max(0, depth2 - 1);
+    var indent = "";
+    for (var i = 0; i < useDepth; i++) indent += unit;
+    out.push(indent + trimmed);
+    depth2 = Math.max(0, depth2 + (deltaByLine[idx] || 0));
+  });
+  return out.join("\n");
+}
+
+/* Bracket depth colors: map char offset -> depth class (0..5). */
+function bracketDepthMap(text, language) {
+  var tokens = tokenize(text, language, null);
+  var map = {}, stack = [];
+  tokens.forEach(function (tok) {
+    if (tok.type !== "punctuation" && tok.type !== "operator") return;
+    for (var pos = tok.start; pos < tok.end; pos++) {
+      var ch = text[pos];
+      if (BRACKET_PAIRS[ch]) {
+        var depth = stack.length % 6;
+        map[pos] = "mz-bracket-color-" + depth;
+        stack.push(ch);
+      } else if (BRACKET_CLOSE_FOR[ch] && ch !== "<" && ch !== ">") {
+        if (stack.length && BRACKET_PAIRS[stack[stack.length - 1]] === ch) {
+          map[pos] = "mz-bracket-color-" + ((stack.length - 1) % 6);
+          stack.pop();
+        } else {
+          map[pos] = "mz-bracket-color-0";
+        }
+      }
+    }
+  });
+  return map;
 }

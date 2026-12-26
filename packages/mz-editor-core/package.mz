@@ -12,6 +12,7 @@ import indentation from "../../src/mozhi/indentation.mz"
 import search from "../../src/mozhi/search.mz"
 import brackets from "../../src/mozhi/brackets.mz"
 import editor from "../../src/mozhi/editor.mz"
+import autocomplete from "../../src/mozhi/autocomplete.mz"
 
 pub fn escape_html(text) {
     return utils.escape_html(text)
@@ -63,4 +64,12 @@ pub fn supported_languages() {
 
 pub fn supported_themes() {
     return editor.supported_themes()
+}
+
+pub fn suggestions_for(prefix, language) {
+    return autocomplete.suggestions_for(prefix, language)
+}
+
+pub fn filter_prefix(words, prefix) {
+    return autocomplete.filter_prefix(words, prefix)
 }

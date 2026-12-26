@@ -377,6 +377,7 @@ function renderHighlighted(text, language, options) {
     return { start: Math.max(0, r.start), end: Math.min(text.length, r.end), className: r.className || "mz-mark" };
   });
   if (!text) return "";
+  var bracketMap = options.colorizeBrackets ? bracketDepthMap(text, language) : null;
   /* elementary segments between all boundaries */
   var points = { 0: 1, [text.length]: 1 };
   tokens.forEach(function (t) { points[t.start] = 1; points[t.end] = 1; });
@@ -401,7 +402,8 @@ function renderHighlighted(text, language, options) {
     var tokType = ti < tokens.length && tokens[ti].start <= a && a < tokens[ti].end ? tokens[ti].type : "plain";
     var classes = ranges.filter(function (r) { return r.start <= a && a < r.end; })
       .map(function (r) { return r.className; }).sort().join(" ");
-    var sig = tokType + "|" + classes;
+    var bracketClass = bracketMap && bracketMap[a] ? bracketMap[a] : "";
+    var sig = tokType + "|" + bracketClass + "|" + classes;
     if (sig !== runSig) { flushRun(); runSig = sig; }
     runHtml += escapeHtml(text.slice(a, z));
   }
@@ -640,6 +642,455 @@ function commentPrefixFor(language) {
   }
 }
 
+/* ---------------- autocomplete engine (mirrors src/mozhi/autocomplete.mz) ---------------- */
+
+var HTML_TAGS = ["div","span","p","a","ul","ol","li","table","thead","tbody","tr","td","th","form","input","button","label","select","option","textarea","img","video","audio","source","header","footer","main","section","article","nav","h1","h2","h3","h4","h5","h6","html","head","body","title","meta","link","script","style","svg","path","br","hr","strong","em","small","pre","code","blockquote"];
+var HTML_VOID_TAGS = { br:1, hr:1, img:1, input:1, meta:1, link:1, source:1, area:1, base:1, col:1, embed:1, track:1, wbr:1 };
+var HTML_GLOBAL_ATTRS = ["class","id","style","title","lang","dir","hidden","tabindex","role","onclick","oninput","onchange"];
+var HTML_TAG_ATTRS = {
+  a: ["href","target","rel","download"], img: ["src","alt","width","height","loading"],
+  input: ["type","name","value","placeholder","checked","required","disabled","min","max","step"],
+  form: ["action","method"], button: ["type","disabled","name","value"],
+  select: ["name","required","multiple"], option: ["value","selected","disabled"],
+  textarea: ["name","rows","cols","placeholder","required"],
+  label: ["for"], meta: ["charset","name","content"], link: ["rel","href","type"],
+  script: ["src","defer","async","type"], video: ["src","controls","autoplay","loop","muted","poster"],
+  audio: ["src","controls","autoplay","loop"], source: ["src","type"],
+  td: ["colspan","rowspan"], th: ["scope","colspan","rowspan"], svg: ["viewBox","fill","xmlns"]
+};
+var CSS_PROPERTIES = ["align-items","background","background-color","border","border-radius","bottom","box-shadow","box-sizing","color","content","cursor","display","flex","flex-direction","flex-wrap","font-family","font-size","font-weight","gap","grid-template-columns","height","justify-content","left","letter-spacing","line-height","list-style","margin","margin-top","margin-bottom","margin-left","margin-right","max-height","max-width","min-height","min-width","opacity","overflow","overflow-x","overflow-y","padding","padding-top","padding-bottom","padding-left","padding-right","position","right","text-align","text-decoration","text-transform","top","transform","transition","vertical-align","visibility","white-space","width","z-index"];
+var CSS_VALUES = {
+  "position": ["static","relative","absolute","fixed","sticky"],
+  "display": ["block","inline","inline-block","flex","inline-flex","grid","none","table","table-cell"],
+  "justify-content": ["flex-start","flex-end","center","space-between","space-around","space-evenly","stretch"],
+  "align-items": ["stretch","flex-start","flex-end","center","baseline"],
+  "text-align": ["left","right","center","justify","start","end"],
+  "color": ["black","white","red","green","blue","yellow","orange","purple","pink","gray","grey","transparent","currentColor"],
+  "background-color": ["black","white","red","green","blue","yellow","orange","purple","pink","gray","grey","transparent"],
+  "overflow": ["visible","hidden","scroll","auto"], "overflow-x": ["visible","hidden","scroll","auto"], "overflow-y": ["visible","hidden","scroll","auto"],
+  "box-sizing": ["content-box","border-box"], "white-space": ["normal","nowrap","pre","pre-wrap","pre-line"],
+  "font-weight": ["normal","bold","lighter","bolder","100","200","300","400","500","600","700","800","900"],
+  "cursor": ["pointer","default","move","text","wait","not-allowed"], "visibility": ["visible","hidden","collapse"],
+  "flex-direction": ["row","row-reverse","column","column-reverse"], "flex-wrap": ["nowrap","wrap","wrap-reverse"]
+};
+var JS_GLOBALS = ["console","document","window","Math","JSON","Object","Array","String","Number","Boolean","Promise","Error","Date","RegExp","Map","Set","Symbol","parseInt","parseFloat","isNaN","encodeURIComponent","decodeURIComponent","setTimeout","setInterval","clearTimeout","clearInterval","alert","fetch","localStorage","navigator","location","history"];
+var JS_MEMBERS = {
+  console: ["log","warn","error","info","table","dir"], document: ["getElementById","querySelector","querySelectorAll","createElement","body","head","title","addEventListener","cookie"],
+  window: ["addEventListener","innerWidth","innerHeight","location","navigator","localStorage","scrollTo","alert"],
+  Math: ["floor","ceil","round","random","max","min","PI","E","abs","pow","sqrt","sin","cos"],
+  JSON: ["parse","stringify"], Promise: ["resolve","reject","all","race"],
+  Object: ["keys","values","entries","assign","freeze"], Array: ["isArray","from","of"]
+};
+var JS_GENERIC_MEMBERS = ["length","push","pop","slice","map","filter","forEach","reduce","find","includes","indexOf","join","split","trim","toUpperCase","toLowerCase","addEventListener","getAttribute","setAttribute","appendChild","remove","focus","click","then","catch","finally"];
+var MZ_BUILTINS = ["echo","print","input","len","typeof","int","float","string","sqrt","abs","floor","ceil","read_file","write_file","file_exists","list_dir","run","run_mz"];
+var MZ_METHODS = ["length","upper","lower","trim","reverse","contains","starts_with","ends_with","replace","split","len","push","pop","keys","values","has","set","delete"];
+var JSON_COMMON_KEYS = ["name","version","description","license","author","main","type","private","dependencies","scripts","language","theme","value","id","title","text","items","data","result","count","total","enabled","createdAt","updatedAt"];
+
+function completionItem(label, kind, insertText, detail) {
+  return { label: label, kind: kind, insertText: insertText == null ? label : insertText, detail: detail || "" };
+}
+
+function scanBackWords(text, offset, allowDash) {
+  var start = offset;
+  while (start > 0) {
+    var c = text[start - 1];
+    if (/[A-Za-z0-9_$]/.test(c) || (allowDash && c === "-")) start--;
+    else break;
+  }
+  return { prefix: text.slice(start, offset), start: start };
+}
+
+function htmlTagToClose(text, offset) {
+  var lt = text.lastIndexOf("<", offset - 1);
+  if (lt < 0) return null;
+  var segment = text.slice(lt, offset);
+  if (segment.indexOf(">") >= 0 || segment.indexOf("</") === 0) return null;
+  var m = /^<([A-Za-z][A-Za-z0-9-]*)/.exec(segment);
+  if (!m) return null;
+  if (/\/\s*$/.test(segment)) return null;
+  var name = m[1].toLowerCase();
+  return HTML_VOID_TAGS[name] ? null : name;
+}
+
+function getCompletionContext(text, offset, language) {
+  offset = Math.max(0, Math.min(offset, text.length));
+  var word = scanBackWords(text, offset, language === "css" || language === "html");
+  if (language === "html") {
+    var lt = text.lastIndexOf("<", Math.max(0, offset - 1));
+    if (lt >= 0) {
+      var segment = text.slice(lt, offset);
+      if (segment.indexOf(">") < 0) {
+        var rest = segment.slice(1);
+        if (rest.indexOf('"') < 0 && rest.indexOf("'") < 0) {
+          if (rest.charAt(0) === "/") {
+            return { kind: "tag", subtype: "close", prefix: word.prefix, start: word.start };
+          }
+          var tm = /^([A-Za-z][A-Za-z0-9-]*)/.exec(rest);
+          if (!tm || !/\s/.test(rest.slice(tm ? tm[1].length : 0))) {
+            return { kind: "tag", subtype: "open", prefix: word.prefix, start: word.start, tagName: tm ? tm[1].toLowerCase() : "" };
+          }
+          return { kind: "attribute", prefix: word.prefix, start: word.start, tagName: tm[1].toLowerCase() };
+        }
+      }
+    }
+    return { kind: "word", prefix: word.prefix, start: word.start };
+  }
+  if (language === "css") {
+    var depth = 0, delim = -1, i = 0;
+    while (i < offset) {
+      var c = text[i];
+      if (c === '"' || c === "'") { i = scanString(text, i); continue; }
+      if (c === "/" && text[i + 1] === "*") { var e = text.indexOf("*/", i + 2); i = e < 0 ? offset : Math.min(e + 2, offset); continue; }
+      if (c === "{") { depth++; delim = i; }
+      else if (c === "}") { depth--; delim = i; }
+      else if (c === ";") { delim = i; }
+      i++;
+    }
+    if (depth <= 0) return { kind: "css-selector", prefix: word.prefix, start: word.start };
+    var seg = text.slice(delim + 1, offset);
+    var colon = seg.indexOf(":");
+    if (colon >= 0) {
+      return { kind: "css-value", property: seg.slice(0, colon).trim().toLowerCase(), prefix: word.prefix, start: word.start };
+    }
+    return { kind: "css-property", prefix: word.prefix, start: word.start };
+  }
+  if (language === "json") {
+    var j = 0;
+    while (j < offset) {
+      if (text[j] === '"') {
+        var end = scanString(text, j);
+        if (offset > j && offset <= end) {
+          var q = j + 1, closedAt = -1;
+          while (q < text.length && text[q] !== "\n") {
+            if (text[q] === "\\") { q += 2; continue; }
+            if (text[q] === '"') { closedAt = q; break; }
+            q++;
+          }
+          var isKey;
+          if (closedAt >= 0) {
+            var k = closedAt + 1;
+            while (k < text.length && isSpace(text[k])) k++;
+            isKey = text[k] === ":";
+          } else {
+            /* Still typing the string: the previous non-space char decides —
+               after { or , it is a key, after : it is a value. */
+            var p = j - 1;
+            while (p >= 0 && isSpace(text[p])) p--;
+            isKey = text[p] === "{" || text[p] === ",";
+          }
+          return { kind: isKey ? "json-key" : "json-value", prefix: text.slice(j + 1, offset), start: j + 1 };
+        }
+        j = end; continue;
+      }
+      j++;
+    }
+    return { kind: "word", prefix: word.prefix, start: word.start };
+  }
+  /* member access: obj.prefix */
+  if ((language === "javascript" || language === "mozhi") && word.start > 0 && text[word.start - 1] === ".") {
+    var objScan = scanBackWords(text.slice(0, word.start - 1), word.start - 1, false);
+    return { kind: "member", prefix: word.prefix, start: word.start, objectName: objScan.prefix };
+  }
+  return { kind: "word", prefix: word.prefix, start: word.start };
+}
+
+function documentWordSuggestions(text, exclude) {
+  var counts = {}, order = [];
+  var re = /[A-Za-z][A-Za-z0-9_-]{1,}/g, m;
+  while ((m = re.exec(text)) !== null) {
+    var w = m[0];
+    if (w === exclude) continue;
+    if (!counts[w]) { counts[w] = 0; order.push(w); }
+    counts[w]++;
+  }
+  return order.sort(function (a, b) {
+    return counts[b] - counts[a] || order.indexOf(a) - order.indexOf(b);
+  });
+}
+
+var LANGUAGE_SNIPPETS = {
+  html: [
+    completionItem("div", "snippet", "div>\n\t$0\n</div>", "element"),
+    completionItem("ul", "snippet", "ul>\n\t<li>$0</li>\n</ul>", "list"),
+    completionItem("a", "snippet", "a href=\"#\">$0</a>", "link"),
+    completionItem("img", "snippet", "img src=\"\" alt=\"\">$0", "image"),
+    completionItem("input", "snippet", "input type=\"text\" placeholder=\"\">$0", "input"),
+    completionItem("form", "snippet", "form>\n\t$0\n</form>", "form"),
+    completionItem("button", "snippet", "button type=\"button\">$0</button>", "button"),
+    completionItem("section", "snippet", "section>\n\t$0\n</section>", "section"),
+    completionItem("table", "snippet", "table>\n\t$0\n</table>", "table"),
+    completionItem("!doctype", "snippet", "<!doctype html>\n<html lang=\"en\">\n<head>\n\t<meta charset=\"utf-8\">\n\t<title>$0</title>\n</head>\n<body>\n\t\n</body>\n</html>", "page skeleton")
+  ],
+  css: [
+    completionItem("flex-center", "snippet", "display: flex;\njustify-content: center;\nalign-items: center;$0", "center with flex"),
+    completionItem("media", "snippet", "@media (max-width: 640px) {\n\t$0\n}", "@media query"),
+    completionItem("card", "snippet", "border: 1px solid #${1:ddd};\nborder-radius: ${2:8px};\npadding: $0;", "card styles")
+  ],
+  javascript: [
+    completionItem("fn", "snippet", "function ${1:name}(${2:args}) {\n\t$0\n}", "function"),
+    completionItem("arrow", "snippet", "const ${1:name} = (${2:args}) => {\n\t$0\n};", "arrow function"),
+    completionItem("for", "snippet", "for (let i = 0; i < ${1:length}; i++) {\n\t$0\n}", "for loop"),
+    completionItem("forof", "snippet", "for (const ${1:item} of ${2:items}) {\n\t$0\n}", "for…of"),
+    completionItem("if", "snippet", "if (${1:condition}) {\n\t$0\n}", "if"),
+    completionItem("clg", "snippet", "console.log(${1:value});$0", "console.log"),
+    completionItem("domid", "snippet", "document.getElementById(\"${1:id}\")$0", "getElementById"),
+    completionItem("addevent", "snippet", "addEventListener(\"${1:click}\", (${2:event}) => {\n\t$0\n});", "event listener")
+  ],
+  mozhi: [
+    completionItem("fn", "snippet", "fn ${1:name}(${2:args}) {\n\t$0\n}", "function"),
+    completionItem("if", "snippet", "if ${1:condition} {\n\t$0\n}", "if"),
+    completionItem("forin", "snippet", "for ${1:item} in ${2:items} {\n\t$0\n}", "for-in"),
+    completionItem("echo", "snippet", "echo(${1:message})$0", "echo"),
+    completionItem("let", "snippet", "let ${1:name} = ${2:value}$0", "let declaration")
+  ],
+  json: [
+    completionItem("obj", "snippet", "{\n\t\"${1:key}\": ${2:value}$0\n}", "object"),
+    completionItem("arr", "snippet", "[\n\t$0\n]", "array")
+  ],
+  plaintext: []
+};
+
+function getCompletions(text, offset, language, options) {
+  options = options || {};
+  var limit = options.limit || 12;
+  var ctx = getCompletionContext(text, offset, language);
+  var prefix = ctx.prefix || "";
+  var items = [];
+  var seen = {};
+  function add(item) {
+    var key = item.kind + ":" + item.label;
+    if (seen[key]) return;
+    seen[key] = 1;
+    items.push(item);
+  }
+  function addWords(words, kind, detail) {
+    (words || []).forEach(function (w) { add(completionItem(w, kind, w, detail)); });
+  }
+  function addSnippets(lang) {
+    (LANGUAGE_SNIPPETS[lang] || []).forEach(function (s) {
+      add({ label: s.label, kind: "snippet", insertText: s.insertText, detail: s.detail });
+    });
+  }
+
+  if (ctx.kind === "tag") {
+    addWords(HTML_TAGS, "tag", "HTML element");
+    if (ctx.subtype === "open") addSnippets("html");
+  } else if (ctx.kind === "attribute") {
+    addWords(HTML_GLOBAL_ATTRS, "attribute", "global attribute");
+    addWords(HTML_TAG_ATTRS[ctx.tagName] || [], "attribute", "<" + (ctx.tagName || "") + "> attribute");
+  } else if (ctx.kind === "css-property") {
+    addWords(CSS_PROPERTIES, "property", "CSS property");
+    addSnippets("css");
+  } else if (ctx.kind === "css-value") {
+    addWords(CSS_VALUES[ctx.property] || [], "value", ctx.property + " value");
+    if (!CSS_VALUES[ctx.property]) addWords(["auto","none","inherit","initial","unset"], "value", "CSS value");
+  } else if (ctx.kind === "css-selector") {
+    addWords([":root",":hover",":focus",":first-child",":last-child",":nth-child()",":not()",":before",":after","@media","@keyframes"], "selector", "selector");
+    addSnippets("css");
+  } else if (ctx.kind === "json-key") {
+    addWords(JSON_COMMON_KEYS, "property", "JSON key");
+    addSnippets("json");
+  } else if (ctx.kind === "json-value") {
+    addWords(["true","false","null"], "keyword", "JSON literal");
+  } else if (ctx.kind === "member") {
+    if (language === "mozhi") addWords(MZ_METHODS, "method", "method");
+    else {
+      addWords(JS_MEMBERS[ctx.objectName] || [], "method", ctx.objectName ? ctx.objectName + "()" : "method");
+      addWords(JS_GENERIC_MEMBERS, "method", "method");
+    }
+  } else {
+    /* word context */
+    if (language === "javascript") {
+      addWords(Object.keys(JS_KEYWORDS), "keyword", "keyword");
+      addWords(JS_GLOBALS, "variable", "global");
+      addSnippets("javascript");
+    } else if (language === "mozhi") {
+      addWords(Object.keys(MZ_KEYWORDS), "keyword", "keyword");
+      addWords(MZ_BUILTINS, "function", "built-in");
+      addSnippets("mozhi");
+    } else if (language === "json") {
+      addWords(JSON_COMMON_KEYS, "property", "JSON key");
+      addWords(["true","false","null"], "keyword", "JSON literal");
+      addSnippets("json");
+    } else if (language === "html") {
+      addWords(HTML_TAGS, "tag", "HTML element");
+      addSnippets("html");
+    } else if (language === "css") {
+      addWords(CSS_PROPERTIES, "property", "CSS property");
+      addSnippets("css");
+    }
+    /* document words (crucial for txt/plaintext, useful everywhere) */
+    documentWordSuggestions(text, prefix).slice(0, 24).forEach(function (w) {
+      add(completionItem(w, "word", w, "in document"));
+    });
+  }
+
+  var fold = prefix.toLowerCase();
+  function startsWithFold(s) { return fold === "" || s.toLowerCase().indexOf(fold) === 0; }
+  function containsFold(s) { return fold !== "" && s.toLowerCase().indexOf(fold) >= 0; }
+  var matched = items.filter(function (it) { return startsWithFold(it.label); });
+  if (matched.length < 3 && fold) {
+    items.forEach(function (it) {
+      if (matched.indexOf(it) < 0 && containsFold(it.label)) matched.push(it);
+    });
+  }
+  return { context: ctx, items: matched.slice(0, limit) };
+}
+
+/* Expand $1 / ${1:default} / $0 tab-stops into text + stop ranges. */
+function expandSnippet(snippet) {
+  var stops = [], out = "", last = 0;
+  var re = /\$\{(\d+):([^}]*)\}|\$(\d+)/g, m;
+  while ((m = re.exec(snippet)) !== null) {
+    out += snippet.slice(last, m.index);
+    var isPlaceholder = m[1] !== undefined;
+    var index = isPlaceholder ? parseInt(m[1], 10) : parseInt(m[3], 10);
+    var replacement = isPlaceholder ? m[2] : "";
+    stops.push({ index: index, start: out.length, end: out.length + replacement.length });
+    out += replacement;
+    last = re.lastIndex;
+  }
+  out += snippet.slice(last);
+  stops.sort(function (a, b) {
+    var ka = a.index === 0 ? 1e9 : a.index, kb = b.index === 0 ? 1e9 : b.index;
+    return ka - kb;
+  });
+  return { text: out, stops: stops };
+}
+
+/* ---------------- line operations & formatting ---------------- */
+
+function touchedLineRange(text, start, end) {
+  var s = offsetToLineCol(text, start);
+  var e = offsetToLineCol(text, end);
+  var first = s.line - 1;
+  var last = e.line - 1;
+  if (end > start && e.column === 1) last -= 1;
+  if (last < first) last = first;
+  return { first: first, last: last, startColumn: s.column, endColumn: e.column };
+}
+
+function duplicateLines(text, start, end) {
+  var lines = text.split("\n");
+  var range = touchedLineRange(text, start, end);
+  var block = lines.slice(range.first, range.last + 1);
+  lines.splice.apply(lines, [range.last + 1, 0].concat(block));
+  return { text: lines.join("\n"), start: start, end: end };
+}
+
+function deleteLines(text, start, end) {
+  var lines = text.split("\n");
+  var range = touchedLineRange(text, start, end);
+  lines.splice(range.first, range.last - range.first + 1);
+  var newText = lines.join("\n");
+  var cursor = Math.min(lineColToOffset(text, range.first + 1, 1), newText.length);
+  return { text: newText, start: cursor, end: cursor };
+}
+
+function moveLines(text, start, end, direction) {
+  var lines = text.split("\n");
+  var range = touchedLineRange(text, start, end);
+  var dir = direction < 0 ? -1 : 1;
+  if (dir < 0 && range.first === 0) return { text: text, start: start, end: end };
+  if (dir > 0 && range.last >= lines.length - 1) return { text: text, start: start, end: end };
+  var block = lines.splice(range.first, range.last - range.first + 1);
+  if (dir < 0) lines.splice.apply(lines, [range.first - 1, 0].concat(block));
+  else lines.splice.apply(lines, [range.first + 1, 0].concat(block));
+  var newText = lines.join("\n");
+  var newStart = lineColToOffset(newText, range.first + dir + 1, range.startColumn);
+  var newEnd = lineColToOffset(newText, range.last + dir + 1, range.endColumn);
+  return { text: newText, start: newStart, end: newEnd };
+}
+
+function transformSelectionCase(text, start, end, upper) {
+  var slice = text.slice(start, end);
+  var changed = upper ? slice.toUpperCase() : slice.toLowerCase();
+  return {
+    text: text.slice(0, start) + changed + text.slice(end),
+    start: start, end: start + changed.length
+  };
+}
+
+function formatDocument(text, tabSize, language) {
+  var unit = indentUnit(tabSize, "");
+  var lines = text.split("\n");
+  var out = [];
+  if (language === "html") {
+    var depth = 0;
+    lines.forEach(function (line) {
+      var trimmed = line.trim();
+      if (!trimmed) { out.push(""); return; }
+      var startsClose = /^<\//.test(trimmed);
+      var useDepth = Math.max(0, depth - (startsClose ? 1 : 0));
+      var indent = "";
+      for (var i = 0; i < useDepth; i++) indent += unit;
+      out.push(indent + trimmed);
+      var tags = trimmed.match(/<[^>]*>/g) || [];
+      tags.forEach(function (tag) {
+        if (/^<!/.test(tag) || /^<\?/.test(tag)) return;
+        var m = /^<\s*(\/?)\s*([A-Za-z][A-Za-z0-9-]*)/.exec(tag);
+        if (!m) return;
+        var name = m[2].toLowerCase();
+        if (m[1] === "/") depth = Math.max(0, depth - 1);
+        else if (!HTML_VOID_TAGS[name] && !/\/>$/.test(tag)) depth++;
+      });
+    });
+    return out.join("\n");
+  }
+  var tokens = tokenize(text, language, null);
+  var deltaByLine = {};
+  tokens.forEach(function (tok) {
+    if (tok.type !== "punctuation" && tok.type !== "operator") return;
+    var slice = text.slice(tok.start, tok.end);
+    var line = offsetToLineCol(text, tok.start).line - 1;
+    var delta = 0;
+    for (var i = 0; i < slice.length; i++) {
+      var ch = slice[i];
+      if (ch === "{" || ch === "(" || ch === "[") delta++;
+      else if (ch === "}" || ch === ")" || ch === "]") delta--;
+    }
+    if (delta) deltaByLine[line] = (deltaByLine[line] || 0) + delta;
+  });
+  var depth2 = 0;
+  lines.forEach(function (line, idx) {
+    var trimmed = line.trim();
+    if (!trimmed) { out.push(""); return; }
+    var first = trimmed[0];
+    var useDepth = depth2;
+    if (first === "}" || first === ")" || first === "]") useDepth = Math.max(0, depth2 - 1);
+    var indent = "";
+    for (var i = 0; i < useDepth; i++) indent += unit;
+    out.push(indent + trimmed);
+    depth2 = Math.max(0, depth2 + (deltaByLine[idx] || 0));
+  });
+  return out.join("\n");
+}
+
+/* Bracket depth colors: map char offset -> depth class (0..5). */
+function bracketDepthMap(text, language) {
+  var tokens = tokenize(text, language, null);
+  var map = {}, stack = [];
+  tokens.forEach(function (tok) {
+    if (tok.type !== "punctuation" && tok.type !== "operator") return;
+    for (var pos = tok.start; pos < tok.end; pos++) {
+      var ch = text[pos];
+      if (BRACKET_PAIRS[ch]) {
+        var depth = stack.length % 6;
+        map[pos] = "mz-bracket-color-" + depth;
+        stack.push(ch);
+      } else if (BRACKET_CLOSE_FOR[ch] && ch !== "<" && ch !== ">") {
+        if (stack.length && BRACKET_PAIRS[stack[stack.length - 1]] === ch) {
+          map[pos] = "mz-bracket-color-" + ((stack.length - 1) % 6);
+          stack.pop();
+        } else {
+          map[pos] = "mz-bracket-color-0";
+        }
+      }
+    }
+  });
+  return map;
+}
+
 /*
  * editor.js — MzEditor instance: DOM structure, textarea + <pre> overlay,
  * gutter, active line, status bar and the public instance API.
@@ -659,7 +1110,12 @@ var MZ_DEFAULTS = {
   previewDelay: 400,
   showStatusBar: true,
   toolbar: false,
-  height: null
+  height: null,
+  autocomplete: true,        /* IntelliSense-style completion popup (Ctrl+Space) */
+  autoCloseBrackets: true,   /* auto-close brackets/quotes/HTML tags */
+  bracketColorization: true, /* rainbow bracket depth colors in the overlay */
+  minimap: false,            /* code minimap strip (toggle anytime via setMinimap) */
+  commandPalette: true       /* Ctrl+Shift+P command palette */
 };
 
 var MZ_EXTENSIONS = {
@@ -690,7 +1146,13 @@ function MzEditor(element, options) {
   this._listeners = {};
   this._boundListeners = [];
   this._abort = typeof AbortController !== "undefined" ? new AbortController() : null;
-  this._search = { query: "", replace: "", caseSensitive: false, matches: [], current: -1, open: false };
+  this._search = { query: "", replace: "", caseSensitive: false, matches: [], current: -1, open: false, mode: "find" };
+  this._ac = { open: false, items: [], index: 0, context: null };
+  this._snippetStops = null;
+  this._snippetIndex = 0;
+  this._palette = { open: false, commands: [], filtered: [], index: 0 };
+  this._customCommands = [];
+  this._charWidthCache = 0;
   this._bracket = null;
   this._gutterLineCount = 0;
   this._lineHeightPxCache = 0;
@@ -796,6 +1258,13 @@ function MzEditor(element, options) {
   scroll.appendChild(textarea);
   this.textarea = textarea;
 
+  /* autocomplete popup (wired in events.js) */
+  var acPopup = document.createElement("div");
+  acPopup.className = "mz-autocomplete";
+  acPopup.hidden = true;
+  scroll.appendChild(acPopup);
+  this._acPopup = acPopup;
+
   if (this.options.preview) {
     var iframe = document.createElement("iframe");
     iframe.className = "mz-preview";
@@ -807,6 +1276,29 @@ function MzEditor(element, options) {
   } else {
     this.previewFrame = null;
   }
+
+  /* minimap strip (always built; visibility via data-minimap) */
+  wrapper.setAttribute("data-minimap", this.options.minimap ? "true" : "false");
+  var minimap = document.createElement("div");
+  minimap.className = "mz-minimap";
+  minimap.setAttribute("aria-hidden", "true");
+  var minimapCanvas = document.createElement("canvas");
+  minimapCanvas.className = "mz-minimap-canvas";
+  var minimapViewport = document.createElement("div");
+  minimapViewport.className = "mz-minimap-viewport";
+  minimap.appendChild(minimapCanvas);
+  minimap.appendChild(minimapViewport);
+  body.appendChild(minimap);
+  this._minimap = minimap;
+  this._minimapCanvas = minimapCanvas;
+  this._minimapViewport = minimapViewport;
+
+  /* command palette overlay (built here, wired in events.js) */
+  var palette = document.createElement("div");
+  palette.className = "mz-palette";
+  palette.hidden = true;
+  wrapper.appendChild(palette);
+  this._paletteEl = palette;
 
   /* search & replace bar (built here, wired in events.js) */
   var searchbar = document.createElement("div");
@@ -846,12 +1338,17 @@ function MzEditor(element, options) {
 
   this._buildToolbarButtons();
   this._buildSearchbar();
+  this._buildAutocomplete();
+  this._buildPalette();
+  this._buildMinimap();
   this._bindEvents();
   if (typeof ResizeObserver !== "undefined") {
     this._resizeObserver = new ResizeObserver(function () {
       this._lineHeightPxCache = 0;
+      this._charWidthCache = 0;
       this._positionActiveLine();
       this._syncScroll();
+      this._renderMinimap();
     }.bind(this));
     this._resizeObserver.observe(body);
   }
@@ -893,8 +1390,18 @@ MzEditor.prototype.getTheme = function () { return this.theme; };
 MzEditor.prototype.setTheme = function (theme) {
   this.theme = String(theme || "dark");
   this.element.setAttribute("data-theme", this.theme);
+  this._renderMinimap();
   return this;
 };
+
+MzEditor.prototype.setMinimap = function (enabled) {
+  this.options.minimap = !!enabled;
+  this.element.setAttribute("data-minimap", enabled ? "true" : "false");
+  if (enabled) this._renderMinimap();
+  return this;
+};
+
+MzEditor.prototype.isMinimapEnabled = function () { return !!this.options.minimap; };
 
 MzEditor.prototype.focus = function () { this.textarea.focus(); return this; };
 
@@ -1068,10 +1575,12 @@ MzEditor.prototype._highlightRanges = function () {
 MzEditor.prototype._renderHighlight = function () {
   var html = renderHighlighted(this.textarea.value, this.language, {
     highlights: this._highlightRanges(),
-    customTokenizer: this._customTokenizer()
+    customTokenizer: this._customTokenizer(),
+    colorizeBrackets: !!this.options.bracketColorization
   });
   this._code.innerHTML = html + "\n";
   this._syncScroll();
+  this._renderMinimap();
 };
 
 MzEditor.prototype._renderGutter = function () {
@@ -1104,6 +1613,8 @@ MzEditor.prototype._syncScroll = function () {
   this._code.style.transform = "translate(" + (-ta.scrollLeft) + "px," + (-ta.scrollTop) + "px)";
   if (this._gutterInner) this._gutterInner.style.transform = "translateY(" + (-ta.scrollTop) + "px)";
   this._positionActiveLine();
+  if (typeof this._positionAutocomplete === "function") this._positionAutocomplete();
+  if (typeof this._positionMinimapViewport === "function") this._positionMinimapViewport();
 };
 
 MzEditor.prototype._positionActiveLine = function () {
@@ -1193,6 +1704,9 @@ MzEditor.prototype._buildToolbarButtons = function () {
   if (this.options.preview) {
     this._toolbar.appendChild(makeButton("Refresh preview", "Re-run the preview now", function () { self.updatePreview(); }));
   }
+  if (this.options.commandPalette) {
+    this._toolbar.appendChild(makeButton("Commands", "Command palette (Ctrl+Shift+P)", function () { self.openCommandPalette(); }));
+  }
   this._toolbar.appendChild(makeButton("Search", "Find and replace (Ctrl+F)", function () { self.openSearch("find"); }));
   this._toolbar.appendChild(makeButton("Copy", "Copy all code to the clipboard", function () { self.copy(); }));
   this._toolbar.appendChild(makeButton("Fullscreen", "Toggle fullscreen (Esc to exit)", function () { self.toggleFullscreen(); }));
@@ -1255,7 +1769,11 @@ MzEditor.prototype._buildSearchbar = function () {
 
   this._on(findInput, "input", function () { self._search.query = findInput.value; self._refreshMatches(true); });
   this._on(findInput, "keydown", function (e) {
-    if (e.key === "Enter") { e.preventDefault(); self.findNext(e.shiftKey ? -1 : 1); }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (self._search.mode === "goto") self._gotoLineFromInput();
+      else self.findNext(e.shiftKey ? -1 : 1);
+    }
     if (e.key === "Escape") { e.preventDefault(); self.closeSearch(); }
   });
   this._on(replaceInput, "keydown", function (e) {
@@ -1272,14 +1790,33 @@ MzEditor.prototype._buildSearchbar = function () {
 
 MzEditor.prototype.openSearch = function (mode) {
   this._search.open = true;
+  this._search.mode = mode === "replace" ? "replace" : (mode === "goto" ? "goto" : "find");
   this._searchbar.hidden = false;
-  var replaceMode = mode === "replace";
+  var replaceMode = this._search.mode === "replace";
   this._replaceControls.forEach(function (el) { el.style.display = replaceMode ? "" : "none"; });
+  this._findInput.placeholder = this._search.mode === "goto" ? "Go to line (e.g. 12 or 12:5)" : "Find";
   this._search.query = this._findInput.value;
   this._refreshMatches(true);
   this._findInput.focus();
   this._findInput.select();
   return this;
+};
+
+MzEditor.prototype._gotoLineFromInput = function () {
+  var match = /^\s*(\d+)(?:\s*:\s*(\d+))?/.exec(this._findInput.value || "");
+  if (!match) return false;
+  var lineCount = this.textarea.value.split("\n").length;
+  var line = Math.max(1, Math.min(parseInt(match[1], 10) || 1, lineCount));
+  var column = Math.max(1, parseInt(match[2] || "1", 10) || 1);
+  this.setCursorPosition(line, column);
+  var ta = this.textarea;
+  var lh = this._lineHeightPx();
+  var top = (line - 1) * lh;
+  if (top < ta.scrollTop) ta.scrollTop = Math.max(0, top - lh);
+  else if (top + lh > ta.scrollTop + ta.clientHeight) ta.scrollTop = top - ta.clientHeight + lh * 2;
+  this._syncScroll();
+  this.closeSearch();
+  return true;
 };
 
 MzEditor.prototype.closeSearch = function () {
@@ -1293,6 +1830,11 @@ MzEditor.prototype.closeSearch = function () {
 };
 
 MzEditor.prototype._refreshMatches = function (resetCurrent) {
+  if (this._search.mode === "goto") {
+    this._search.matches = [];
+    if (this._matchCount) this._matchCount.textContent = "";
+    return;
+  }
   var query = this._findInput ? this._findInput.value : this._search.query;
   this._search.query = query || "";
   this._search.caseSensitive = this._caseBox ? this._caseBox.checked : this._search.caseSensitive;
@@ -1332,6 +1874,7 @@ MzEditor.prototype._selectMatch = function () {
 };
 
 MzEditor.prototype.findNext = function (direction) {
+  if (this._search.mode === "goto") return null;
   if (!this._search.open) this.openSearch("find");
   if (!this._search.matches.length) this._refreshMatches(true);
   if (!this._search.matches.length) return null;
@@ -1387,11 +1930,13 @@ MzEditor.prototype._bindEvents = function () {
   var ta = this.textarea;
 
   this._on(ta, "input", function () {
+    self._snippetStops = null;
     if (self._search.open) self._refreshMatches(false);
     else self._renderHighlight();
     self._syncCursor(false);
     self._emit("change", self.getValue());
     if (self.options.preview) self._schedulePreview();
+    self._updateAutocomplete(false);
   });
 
   this._on(ta, "scroll", function () { self._syncScroll(); }, { passive: true });
@@ -1409,6 +1954,44 @@ MzEditor.prototype._bindEvents = function () {
     var mod = e.ctrlKey || e.metaKey;
     var start = ta.selectionStart || 0;
     var end = ta.selectionEnd || 0;
+
+    /* autocomplete / snippet / auto-close have priority over plain editing */
+    if (self._ac.open && !e.altKey) {
+      if (e.key === "ArrowDown") { e.preventDefault(); self._selectAcItem(self._ac.index + 1); return; }
+      if (e.key === "ArrowUp") { e.preventDefault(); self._selectAcItem(self._ac.index - 1); return; }
+      if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); self._acceptAutocomplete(); return; }
+      if (e.key === "Escape") { e.preventDefault(); self._closeAutocomplete(); return; }
+    }
+    if (e.key === "Tab" && !e.shiftKey && self._snippetStops) {
+      if (self._tabSnippetForward()) { e.preventDefault(); return; }
+    }
+    if (mod && e.key === " " && self.options.autocomplete) {
+      e.preventDefault(); self._updateAutocomplete(true); return;
+    }
+    if (mod && e.shiftKey && (e.key === "P" || e.key === "p")) {
+      e.preventDefault(); self.openCommandPalette(); return;
+    }
+    if (mod && e.shiftKey && (e.key === "F" || e.key === "f")) {
+      e.preventDefault(); self._formatDocument(); return;
+    }
+    if (mod && !e.shiftKey && (e.key === "d" || e.key === "D")) {
+      if (!ta.readOnly) { e.preventDefault(); self._duplicateLines(); }
+      return;
+    }
+    if (mod && e.shiftKey && (e.key === "K" || e.key === "k")) {
+      if (!ta.readOnly) { e.preventDefault(); self._deleteLines(); }
+      return;
+    }
+    if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      if (!ta.readOnly) { e.preventDefault(); self._moveLines(e.key === "ArrowUp" ? -1 : 1); }
+      return;
+    }
+    if (e.key === "Backspace" && self._handlePairBackspace(e, ta, start, end)) return;
+    if (e.key === "Enter" && self._handlePairEnter(e, ta, start, end)) return;
+    if (e.key === ">" && self._handleAutoCloseKey(e, ta, start, end)) return;
+    if (MZ_PAIRS[e.key] || MZ_PAIR_CLOSERS[e.key]) {
+      if (self._handleAutoCloseKey(e, ta, start, end)) return;
+    }
 
     if (e.key === "Tab") {
       if (ta.readOnly) return;
@@ -1513,6 +2096,569 @@ MzEditor.prototype._bindEvents = function () {
   }
 };
 
+/* ---------------- autocomplete popup ---------------- */
+
+MzEditor.prototype._buildAutocomplete = function () {
+  var self = this;
+  var popup = this._acPopup;
+  var list = document.createElement("ul");
+  list.className = "mz-ac-list";
+  var detail = document.createElement("div");
+  detail.className = "mz-ac-detail";
+  popup.appendChild(list);
+  popup.appendChild(detail);
+  this._acList = list;
+  this._acDetail = detail;
+  this._on(popup, "mousedown", function (e) {
+    var node = e.target && e.target.closest ? e.target.closest("[data-index]") : null;
+    if (!node) return;
+    e.preventDefault();
+    self._ac.index = parseInt(node.getAttribute("data-index"), 10) || 0;
+    self._acceptAutocomplete();
+  });
+};
+
+MzEditor.prototype._charWidth = function () {
+  if (this._charWidthCache > 0) return this._charWidthCache;
+  var w = 8.4;
+  try {
+    var cs = getComputedStyle(this.textarea);
+    var canvas = document.createElement("canvas");
+    var ctx = canvas.getContext && canvas.getContext("2d");
+    if (ctx) {
+      ctx.font = cs.fontSize + " " + cs.fontFamily;
+      var measured = ctx.measureText("M").width;
+      if (measured > 0) w = measured;
+    }
+  } catch (e) { /* use fallback width */ }
+  this._charWidthCache = w;
+  return w;
+};
+
+MzEditor.prototype._updateAutocomplete = function (manual) {
+  var ta = this.textarea;
+  if (!this.options.autocomplete || ta.readOnly || (ta.selectionStart || 0) !== (ta.selectionEnd || 0)) {
+    this._closeAutocomplete();
+    return;
+  }
+  var offset = ta.selectionStart || 0;
+  var result = getCompletions(ta.value, offset, this.language, {});
+  var ctx = result.context;
+  var open = manual || ctx.kind === "member" || ctx.kind === "tag" || (ctx.prefix || "").length > 0;
+  if (!open || !result.items.length) {
+    this._closeAutocomplete();
+    return;
+  }
+  this._ac.open = true;
+  this._ac.items = result.items;
+  this._ac.context = ctx;
+  this._ac.index = 0;
+  this._acPopup.hidden = false;
+  this._renderAcList();
+  this._positionAutocomplete();
+};
+
+MzEditor.prototype._closeAutocomplete = function () {
+  this._ac.open = false;
+  this._ac.items = [];
+  if (this._acPopup) this._acPopup.hidden = true;
+};
+
+MzEditor.prototype._renderAcList = function () {
+  var list = this._acList;
+  if (!list) return;
+  while (list.firstChild) list.removeChild(list.firstChild);
+  var self = this;
+  this._ac.items.forEach(function (item, idx) {
+    var li = document.createElement("li");
+    li.className = "mz-ac-item" + (idx === self._ac.index ? " selected" : "");
+    li.setAttribute("data-index", String(idx));
+    var label = document.createElement("span");
+    label.className = "mz-ac-label";
+    label.textContent = item.label;
+    var kind = document.createElement("span");
+    kind.className = "mz-ac-kind";
+    kind.textContent = item.kind;
+    li.appendChild(label);
+    li.appendChild(kind);
+    list.appendChild(li);
+  });
+  var selected = this._ac.items[this._ac.index];
+  if (this._acDetail) {
+    if (selected) {
+      var text = selected.detail || selected.kind;
+      if (selected.kind === "snippet") text += "  ·  " + selected.insertText.split("\n")[0];
+      this._acDetail.textContent = text;
+      this._acDetail.style.display = "";
+    } else {
+      this._acDetail.style.display = "none";
+    }
+  }
+  var current = list.children[this._ac.index];
+  if (current && typeof current.scrollIntoView === "function") {
+    try { current.scrollIntoView({ block: "nearest" }); } catch (e) { /* noop */ }
+  }
+};
+
+MzEditor.prototype._selectAcItem = function (index) {
+  var n = this._ac.items.length;
+  if (!n) return;
+  this._ac.index = ((index % n) + n) % n;
+  this._renderAcList();
+};
+
+MzEditor.prototype._positionAutocomplete = function () {
+  if (!this._ac.open || !this._acPopup || this._acPopup.hidden) return;
+  var ta = this.textarea;
+  var ctx = this._ac.context;
+  if (!ctx) return;
+  var lc = offsetToLineCol(ta.value, ctx.start);
+  var lh = this._lineHeightPx();
+  var cw = this._charWidth();
+  var x = 14 + (lc.column - 1) * cw - ta.scrollLeft;
+  var y = 12 + lc.line * lh - ta.scrollTop + 2;
+  var w = 288;
+  var h = this._acPopup.offsetHeight || (Math.min(this._ac.items.length, 8) * 28 + 30);
+  var maxX = Math.max(4, ta.clientWidth - w - 4);
+  if (x > maxX) x = maxX;
+  if (x < 4) x = 4;
+  if (y + h > ta.clientHeight - 4) {
+    y = 12 + (lc.line - 1) * lh - ta.scrollTop - h - 2;
+    if (y < 4) y = 4;
+  }
+  this._acPopup.style.left = x + "px";
+  this._acPopup.style.top = y + "px";
+};
+
+MzEditor.prototype._acceptAutocomplete = function () {
+  var item = this._ac.items[this._ac.index];
+  var ctx = this._ac.context;
+  if (!item || !ctx) return false;
+  var ta = this.textarea;
+  var start = ctx.start;
+  var end = ta.selectionStart || 0;
+  this._closeAutocomplete();
+  this._snippetStops = null;
+  if (item.kind === "snippet") {
+    var expanded = expandSnippet(item.insertText);
+    this._replaceRange(start, end, expanded.text, start + expanded.text.length, start + expanded.text.length);
+    this._afterEdit();
+    if (expanded.stops.length) this._activateSnippetStops(expanded.stops, start);
+    else { ta.selectionStart = ta.selectionEnd = start + expanded.text.length; }
+  } else {
+    this._replaceRange(start, end, item.insertText, start + item.insertText.length, start + item.insertText.length);
+    this._afterEdit();
+  }
+  return true;
+};
+
+MzEditor.prototype._activateSnippetStops = function (stops, baseOffset) {
+  this._snippetStops = stops.map(function (s) {
+    return { start: s.start + baseOffset, end: s.end + baseOffset };
+  });
+  this._snippetIndex = -1;
+  this._tabSnippetForward();
+};
+
+MzEditor.prototype._applySnippetStop = function (index) {
+  var stop = this._snippetStops[index];
+  if (!stop) return;
+  this.textarea.selectionStart = stop.start;
+  this.textarea.selectionEnd = stop.end;
+  this._snippetIndex = index;
+  this._syncCursor(false);
+};
+
+MzEditor.prototype._tabSnippetForward = function () {
+  if (!this._snippetStops || !this._snippetStops.length) return false;
+  var next = this._snippetIndex + 1;
+  if (next >= this._snippetStops.length) {
+    this._snippetStops = null;
+    return false;
+  }
+  this._applySnippetStop(next);
+  if (next === this._snippetStops.length - 1) this._snippetStops = null;
+  return true;
+};
+
+/* ---------------- auto-close brackets / quotes / HTML tags ---------------- */
+
+var MZ_PAIRS = { "(": ")", "[": "]", "{": "}", '"': '"', "'": "'", "`": "`" };
+var MZ_PAIR_CLOSERS = { ")": "(", "]": "[", "}": "{", '"': '"', "'": "'", "`": "`" };
+
+MzEditor.prototype._handleAutoCloseKey = function (e, ta, start, end) {
+  if (ta.readOnly || !this.options.autoCloseBrackets) return false;
+  var ch = e.key;
+  var value = ta.value;
+  if (ch === ">") {
+    if (start !== end) return false;
+    var tag = htmlTagToClose(value, start);
+    if (!tag) return false;
+    e.preventDefault();
+    var inserted = "></" + tag + ">";
+    this._replaceRange(start, end, inserted, start + 1, start + 1);
+    this._afterEdit();
+    return true;
+  }
+  if (MZ_PAIR_CLOSERS[ch] && start === end && value[start] === ch) {
+    e.preventDefault();
+    ta.selectionStart = ta.selectionEnd = start + 1;
+    this._syncCursor(false);
+    return true;
+  }
+  if (MZ_PAIRS[ch]) {
+    if (start !== end) {
+      e.preventDefault();
+      var selected = value.slice(start, end);
+      var wrapped = ch + selected + MZ_PAIRS[ch];
+      this._replaceRange(start, end, wrapped, start + wrapped.length, start + wrapped.length);
+      this._afterEdit();
+      return true;
+    }
+    if (ch === "'" && /[A-Za-z0-9_]/.test(value[start - 1] || "")) return false;
+    e.preventDefault();
+    var pair = ch + MZ_PAIRS[ch];
+    this._replaceRange(start, end, pair, start + 1, start + 1);
+    this._afterEdit();
+    return true;
+  }
+  return false;
+};
+
+MzEditor.prototype._handlePairEnter = function (e, ta, start, end) {
+  if (ta.readOnly || !this.options.autoCloseBrackets || start !== end) return false;
+  var value = ta.value;
+  var lineStart = value.lastIndexOf("\n", start - 1) + 1;
+  var lineBefore = value.slice(lineStart, start);
+  var trimmed = lineBefore.replace(/\s+$/, "");
+  var opener = trimmed[trimmed.length - 1];
+  var closerMap = { "{": "}", "(": ")", "[": "]" };
+  if (!closerMap[opener]) return false;
+  var after = value.slice(start);
+  if (after.replace(/^\s+/, "").charAt(0) !== closerMap[opener]) return false;
+  e.preventDefault();
+  var outerIndent = leadingIndent(lineBefore);
+  var unit = indentUnit(this.options.tabSize, outerIndent);
+  var insert = "\n" + outerIndent + unit + "\n" + outerIndent;
+  var cursor = start + 1 + outerIndent.length + unit.length;
+  this._replaceRange(start, end, insert, cursor, cursor);
+  this._afterEdit();
+  return true;
+};
+
+MzEditor.prototype._handlePairBackspace = function (e, ta, start, end) {
+  if (ta.readOnly || !this.options.autoCloseBrackets || start !== end) return false;
+  var value = ta.value;
+  var prev = value[start - 1] || "";
+  var next = value[start] || "";
+  if (MZ_PAIRS[prev] && MZ_PAIRS[prev] === next) {
+    e.preventDefault();
+    this._replaceRange(start - 1, start + 1, "", start - 1, start - 1);
+    this._afterEdit();
+    return true;
+  }
+  return false;
+};
+
+/* ---------------- line operations ---------------- */
+
+MzEditor.prototype._applyLineOp = function (result) {
+  var ta = this.textarea;
+  if (result.text === ta.value) return;
+  this._replaceRange(0, ta.value.length, result.text, result.start, result.end);
+  this._afterEdit();
+};
+
+MzEditor.prototype._duplicateLines = function () {
+  var ta = this.textarea;
+  this._applyLineOp(duplicateLines(ta.value, ta.selectionStart || 0, ta.selectionEnd || 0));
+};
+
+MzEditor.prototype._deleteLines = function () {
+  var ta = this.textarea;
+  this._applyLineOp(deleteLines(ta.value, ta.selectionStart || 0, ta.selectionEnd || 0));
+};
+
+MzEditor.prototype._moveLines = function (direction) {
+  var ta = this.textarea;
+  this._applyLineOp(moveLines(ta.value, ta.selectionStart || 0, ta.selectionEnd || 0, direction));
+};
+
+MzEditor.prototype._transformCase = function (upper) {
+  var ta = this.textarea;
+  this._applyLineOp(transformSelectionCase(ta.value, ta.selectionStart || 0, ta.selectionEnd || 0, upper));
+};
+
+MzEditor.prototype._formatDocument = function () {
+  var ta = this.textarea;
+  var start = ta.selectionStart || 0;
+  var formatted = formatDocument(ta.value, this.options.tabSize, this.language);
+  if (formatted === ta.value) return;
+  this._replaceRange(0, ta.value.length, formatted, Math.min(start, formatted.length), Math.min(start, formatted.length));
+  this._afterEdit();
+};
+
+MzEditor.prototype._insertTextAtCursor = function (text) {
+  var ta = this.textarea;
+  var start = ta.selectionStart || 0;
+  var end = ta.selectionEnd || 0;
+  this._replaceRange(start, end, text, start + text.length, start + text.length);
+  this._afterEdit();
+};
+
+/* ---------------- command palette ---------------- */
+
+MzEditor.prototype.registerCommand = function (definition) {
+  if (!definition || typeof definition.label !== "string" || typeof definition.run !== "function") {
+    throw new TypeError("registerCommand: definition.label (string) and definition.run (function) are required");
+  }
+  this._customCommands.push({
+    id: definition.id || ("custom-" + this._customCommands.length),
+    label: definition.label,
+    detail: definition.detail || "",
+    shortcut: definition.shortcut || "",
+    run: definition.run
+  });
+  return this;
+};
+
+MzEditor.prototype._builtinCommands = function () {
+  var self = this;
+  function cmd(id, label, shortcut, run, detail) {
+    return { id: id, label: label, shortcut: shortcut || "", detail: detail || "", run: run };
+  }
+  return [
+    cmd("goto-line", "Go to Line…", "", function () { self.openSearch("goto"); }),
+    cmd("find", "Find", "Ctrl+F", function () { self.openSearch("find"); }),
+    cmd("replace", "Find and Replace", "Ctrl+H", function () { self.openSearch("replace"); }),
+    cmd("format", "Format Document", "Ctrl+Shift+F", function () { self._formatDocument(); }),
+    cmd("duplicate-line", "Duplicate Line", "Ctrl+D", function () { self._duplicateLines(); }),
+    cmd("delete-line", "Delete Line", "Ctrl+Shift+K", function () { self._deleteLines(); }),
+    cmd("move-line-up", "Move Line Up", "Alt+↑", function () { self._moveLines(-1); }),
+    cmd("move-line-down", "Move Line Down", "Alt+↓", function () { self._moveLines(1); }),
+    cmd("upper-case", "Transform to Uppercase", "", function () { self._transformCase(true); }),
+    cmd("lower-case", "Transform to Lowercase", "", function () { self._transformCase(false); }),
+    cmd("toggle-preview", "Toggle Preview Pane", "", function () {
+      if (self.previewFrame) self.setPreviewMode(self.getPreviewMode() === "split" ? "edit" : "split");
+    }),
+    cmd("toggle-theme", "Cycle Theme (Dark/Light/Contrast)", "", function () {
+      var themes = ["dark", "light", "contrast"];
+      self.setTheme(themes[(themes.indexOf(self.theme) + 1) % themes.length]);
+    }),
+    cmd("toggle-minimap", "Toggle Minimap", "", function () { self.setMinimap(!self.options.minimap); }),
+    cmd("toggle-readonly", "Toggle Read-Only", "", function () { self.setReadOnly(!self.options.readOnly); }),
+    cmd("insert-datetime", "Insert Date & Time", "", function () {
+      self._insertTextAtCursor(new Date().toLocaleString());
+    }),
+    cmd("download", "Download File", "Ctrl+S", function () { self.download(); }),
+    cmd("copy-all", "Copy All", "", function () { self.copy(); }),
+    cmd("select-all", "Select All", "Ctrl+A", function () { self.textarea.select(); }),
+    cmd("clear", "Clear Editor", "", function () { self.clear(); }),
+    cmd("fullscreen", "Toggle Fullscreen", "", function () { self.toggleFullscreen(); })
+  ];
+};
+
+MzEditor.prototype._allCommands = function () {
+  var globals = (typeof MZ_GLOBAL_COMMANDS !== "undefined" && MZ_GLOBAL_COMMANDS) ? MZ_GLOBAL_COMMANDS : [];
+  return this._builtinCommands().concat(globals, this._customCommands);
+};
+
+MzEditor.prototype._buildPalette = function () {
+  var self = this;
+  var root = this._paletteEl;
+  var input = document.createElement("input");
+  input.type = "text";
+  input.className = "mz-palette-input";
+  input.placeholder = "Type a command…";
+  input.setAttribute("aria-label", "Command palette");
+  input.autocomplete = "off";
+  var list = document.createElement("ul");
+  list.className = "mz-palette-list";
+  root.appendChild(input);
+  root.appendChild(list);
+  this._paletteInput = input;
+  this._paletteList = list;
+
+  this._on(input, "input", function () { self._filterPalette(input.value); });
+  this._on(input, "keydown", function (e) {
+    if (e.key === "ArrowDown") { e.preventDefault(); self._selectPaletteItem(self._palette.index + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); self._selectPaletteItem(self._palette.index - 1); }
+    else if (e.key === "Enter") { e.preventDefault(); self._runSelectedPaletteCommand(); }
+    else if (e.key === "Escape") { e.preventDefault(); self.closeCommandPalette(); }
+  });
+  this._on(list, "mousedown", function (e) {
+    var node = e.target && e.target.closest ? e.target.closest("[data-index]") : null;
+    if (!node) return;
+    e.preventDefault();
+    self._palette.index = parseInt(node.getAttribute("data-index"), 10) || 0;
+    self._runSelectedPaletteCommand();
+  });
+};
+
+MzEditor.prototype.openCommandPalette = function () {
+  if (!this.options.commandPalette) return this;
+  this._palette.commands = this._allCommands();
+  this._palette.open = true;
+  this._paletteEl.hidden = false;
+  this._paletteInput.value = "";
+  this._filterPalette("");
+  this._paletteInput.focus();
+  this._paletteInput.select();
+  return this;
+};
+
+MzEditor.prototype.closeCommandPalette = function () {
+  this._palette.open = false;
+  this._paletteEl.hidden = true;
+  this.textarea.focus();
+  return this;
+};
+
+MzEditor.prototype._filterPalette = function (query) {
+  var q = (query || "").toLowerCase();
+  function fuzzy(label) {
+    var idx = 0, hay = label.toLowerCase();
+    for (var i = 0; i < hay.length && idx < q.length; i++) if (hay[i] === q[idx]) idx++;
+    return idx >= q.length;
+  }
+  var matched = this._palette.commands.filter(function (c) {
+    return !q || c.label.toLowerCase().indexOf(q) >= 0 || fuzzy(c.label);
+  });
+  matched.sort(function (a, b) {
+    var pa = a.label.toLowerCase().indexOf(q) === 0 ? 0 : 1;
+    var pb = b.label.toLowerCase().indexOf(q) === 0 ? 0 : 1;
+    return pa - pb;
+  });
+  this._palette.filtered = matched;
+  this._palette.index = 0;
+  this._renderPaletteList();
+};
+
+MzEditor.prototype._renderPaletteList = function () {
+  var list = this._paletteList;
+  if (!list) return;
+  while (list.firstChild) list.removeChild(list.firstChild);
+  var self = this;
+  if (!this._palette.filtered.length) {
+    var empty = document.createElement("li");
+    empty.className = "mz-palette-empty";
+    empty.textContent = "No matching commands";
+    list.appendChild(empty);
+    return;
+  }
+  this._palette.filtered.forEach(function (command, idx) {
+    var li = document.createElement("li");
+    li.className = "mz-palette-item" + (idx === self._palette.index ? " selected" : "");
+    li.setAttribute("data-index", String(idx));
+    var label = document.createElement("span");
+    label.className = "mz-ac-label";
+    label.textContent = command.label;
+    li.appendChild(label);
+    if (command.shortcut) {
+      var shortcut = document.createElement("span");
+      shortcut.className = "mz-ac-kind";
+      shortcut.textContent = command.shortcut;
+      li.appendChild(shortcut);
+    }
+    list.appendChild(li);
+  });
+  var current = list.children[this._palette.index];
+  if (current && typeof current.scrollIntoView === "function") {
+    try { current.scrollIntoView({ block: "nearest" }); } catch (e) { /* noop */ }
+  }
+};
+
+MzEditor.prototype._selectPaletteItem = function (index) {
+  var n = this._palette.filtered.length;
+  if (!n) return;
+  this._palette.index = ((index % n) + n) % n;
+  this._renderPaletteList();
+};
+
+MzEditor.prototype._runSelectedPaletteCommand = function () {
+  var command = this._palette.filtered[this._palette.index];
+  if (!command) return;
+  this.closeCommandPalette();
+  try { command.run(this); } catch (e) { /* command errors must not break the editor */ }
+};
+
+/* ---------------- minimap ---------------- */
+
+MzEditor.prototype._buildMinimap = function () {
+  var self = this;
+  var minimap = this._minimap;
+  function scrollToRatio(ratio) {
+    var ta = self.textarea;
+    var max = Math.max(0, ta.scrollHeight - ta.clientHeight);
+    ta.scrollTop = ratio * max;
+    self._syncScroll();
+  }
+  function ratioFromEvent(e) {
+    var rect = minimap.getBoundingClientRect();
+    if (!rect.height) return 0;
+    return Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+  }
+  this._on(minimap, "pointerdown", function (e) {
+    self._minimapDrag = true;
+    try { minimap.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
+    scrollToRatio(ratioFromEvent(e));
+  });
+  this._on(minimap, "pointermove", function (e) {
+    if (self._minimapDrag) scrollToRatio(ratioFromEvent(e));
+  });
+  this._on(minimap, "pointerup", function () { self._minimapDrag = false; });
+  this._on(minimap, "pointercancel", function () { self._minimapDrag = false; });
+};
+
+var MZ_MINIMAP_COLORS_DARK = { keyword: "#c792ea", string: "#9ccc65", number: "#f78c6c", comment: "#565f6e", function: "#82aaff", tag: "#f07178", attribute: "#ffcb6b", property: "#ffcb6b", selector: "#82aaff", operator: "#89ddff", punctuation: "#8a94a8", plain: "#9aa4b4", value: "#9aa4b4", declaration: "#f07178" };
+var MZ_MINIMAP_COLORS_LIGHT = { keyword: "#7c3aed", string: "#15803d", number: "#c2410c", comment: "#9aa4b2", function: "#2563eb", tag: "#dc2626", attribute: "#b45309", property: "#b45309", selector: "#2563eb", operator: "#0891b2", punctuation: "#94a3b8", plain: "#64748b", value: "#64748b", declaration: "#dc2626" };
+
+MzEditor.prototype._renderMinimap = function () {
+  if (!this.options.minimap || !this._minimapCanvas) return;
+  var canvas = this._minimapCanvas;
+  var ctx = canvas.getContext && canvas.getContext("2d");
+  if (!ctx) return;
+  var w = this._minimap.clientWidth, h = this._minimap.clientHeight;
+  if (!w || !h) return;
+  var dpr = Math.min((typeof window !== "undefined" && window.devicePixelRatio) || 1, 2);
+  var needW = Math.round(w * dpr), needH = Math.round(h * dpr);
+  if (canvas.width !== needW || canvas.height !== needH) { canvas.width = needW; canvas.height = needH; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  var value = this.textarea.value;
+  var lines = value.split("\n");
+  var lineStarts = [0];
+  for (var i = 0; i < lines.length - 1; i++) lineStarts.push(lineStarts[i] + lines[i].length + 1);
+  var maxLen = 1;
+  lines.forEach(function (l) { if (l.length > maxLen) maxLen = l.length; });
+  var lineH = h / Math.max(1, lines.length);
+  var charW = w / maxLen;
+  var colors = this.theme === "light" ? MZ_MINIMAP_COLORS_LIGHT : MZ_MINIMAP_COLORS_DARK;
+  var tokens = tokenize(value, this.language, this._customTokenizer());
+  var lineIdx = 0;
+  tokens.forEach(function (tok) {
+    while (lineIdx < lineStarts.length - 1 && tok.start >= lineStarts[lineIdx + 1]) lineIdx++;
+    var slice = value.slice(tok.start, tok.end);
+    if (!slice.trim()) return;
+    var firstLine = slice.split("\n")[0];
+    if (!firstLine.trim()) return;
+    var col = tok.start - lineStarts[lineIdx];
+    ctx.fillStyle = colors[tok.type] || colors.plain;
+    ctx.fillRect(col * charW, lineIdx * lineH, Math.max(1, firstLine.length * charW), Math.max(1, lineH * 0.65));
+  });
+  this._positionMinimapViewport();
+};
+
+MzEditor.prototype._positionMinimapViewport = function () {
+  if (!this.options.minimap || !this._minimapViewport) return;
+  var ta = this.textarea;
+  if (!ta.scrollHeight) return;
+  var top = (ta.scrollTop / ta.scrollHeight) * 100;
+  var height = Math.max(6, (ta.clientHeight / ta.scrollHeight) * 100);
+  this._minimapViewport.style.top = top + "%";
+  this._minimapViewport.style.height = Math.min(100 - top, height) + "%";
+};
+
 /*
  * preview.js — sandboxed live preview.
  *
@@ -1579,6 +2725,9 @@ function getLanguageDefinition(name) {
   return MZ_LANGUAGE_REGISTRY[String(name || "").toLowerCase()] || null;
 }
 
+/* Global command-palette registry: CodeEditor.registerCommand(def). */
+var MZ_GLOBAL_COMMANDS = [];
+
 function listLanguages() {
   var names = ["html", "css", "javascript", "mozhi", "json"];
   Object.keys(MZ_LANGUAGE_REGISTRY).forEach(function (name) {
@@ -1632,6 +2781,22 @@ var CodeEditor = {
 
   languages: function () { return listLanguages(); },
 
+  /* Register a command for every editor's command palette (Ctrl+Shift+P).
+     definition: { id?, label, shortcut?, detail?, run(editor) } */
+  registerCommand: function (definition) {
+    if (!definition || typeof definition.label !== "string" || typeof definition.run !== "function") {
+      throw new TypeError("CodeEditor.registerCommand: definition.label (string) and definition.run (function) are required");
+    }
+    MZ_GLOBAL_COMMANDS.push({
+      id: definition.id || ("global-" + MZ_GLOBAL_COMMANDS.length),
+      label: definition.label,
+      detail: definition.detail || "",
+      shortcut: definition.shortcut || "",
+      run: definition.run
+    });
+    return CodeEditor;
+  },
+
   /* Internal helpers, exposed for tests and advanced integrations.
      Not part of the stable public API. */
   _internals: {
@@ -1651,6 +2816,17 @@ var CodeEditor = {
     applyIndentToSelection: applyIndentToSelection,
     toggleLineComment: toggleLineComment,
     commentPrefixFor: commentPrefixFor,
+    getCompletions: getCompletions,
+    getCompletionContext: getCompletionContext,
+    expandSnippet: expandSnippet,
+    htmlTagToClose: htmlTagToClose,
+    touchedLineRange: touchedLineRange,
+    duplicateLines: duplicateLines,
+    deleteLines: deleteLines,
+    moveLines: moveLines,
+    transformSelectionCase: transformSelectionCase,
+    formatDocument: formatDocument,
+    bracketDepthMap: bracketDepthMap,
     tokenizeHtml: tokenizeHtml,
     tokenizeCss: tokenizeCss,
     tokenizeJson: tokenizeJson,

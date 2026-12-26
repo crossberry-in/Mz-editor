@@ -1,0 +1,80 @@
+# autocomplete.mz — completion tables and prefix filtering for MZ Editor.
+#
+# Mozhi-first core data (see docs/interpreter guide). The full contextual
+# engine (member access, JSON keys, CSS values, document words) lives in
+# the JavaScript bridge at src/js/renderer.js (getCompletions); this module
+# is the shared, reusable Mozhi logic: the word tables plus case-insensitive
+# prefix filtering using only documented string methods
+# (lower/starts_with/length) and array push/len.
+
+fn html_tags() {
+    return ["div", "span", "p", "a", "ul", "ol", "li", "table", "form",
+            "input", "button", "label", "select", "option", "textarea",
+            "img", "header", "footer", "main", "section", "article",
+            "nav", "h1", "h2", "h3", "html", "head", "body", "title",
+            "meta", "link", "script", "style", "svg", "pre", "code"]
+}
+
+fn css_properties() {
+    return ["align-items", "background", "background-color", "border",
+            "border-radius", "bottom", "box-shadow", "box-sizing",
+            "color", "content", "cursor", "display", "flex", "font-family",
+            "font-size", "font-weight", "gap", "height", "justify-content",
+            "left", "line-height", "margin", "max-width", "min-width",
+            "opacity", "overflow", "padding", "position", "right",
+            "text-align", "top", "transform", "transition", "width",
+            "z-index"]
+}
+
+fn javascript_words() {
+    return ["const", "let", "var", "function", "return", "if", "else",
+            "for", "while", "console", "document", "window", "Math",
+            "JSON", "Object", "Array", "String", "Number", "Promise",
+            "parseInt", "parseFloat", "setTimeout", "fetch"]
+}
+
+fn mozhi_words() {
+    return ["let", "const", "fn", "pub", "return", "if", "else", "while",
+            "for", "in", "break", "continue", "import", "from", "as",
+            "match", "true", "false", "null", "echo", "print", "input",
+            "len", "typeof", "int", "float", "string", "sqrt", "abs",
+            "floor", "ceil", "read_file", "write_file"]
+}
+
+fn json_words() {
+    return ["true", "false", "null", "name", "version", "description",
+            "license", "author", "main", "type", "dependencies",
+            "scripts", "data", "items", "result", "count"]
+}
+
+pub fn filter_prefix(words, prefix) {
+    let result = []
+    let needle = prefix.lower()
+    for word in words {
+        if word.lower().starts_with(needle) {
+            result.push(word)
+        }
+    }
+    return result
+}
+
+# Suggestions for a prefix in a language (no context detection — the JS
+# bridge layers context on top of these tables). Returns a list of words.
+pub fn suggestions_for(prefix, language) {
+    if language == "html" {
+        return filter_prefix(html_tags(), prefix)
+    }
+    if language == "css" {
+        return filter_prefix(css_properties(), prefix)
+    }
+    if language == "javascript" {
+        return filter_prefix(javascript_words(), prefix)
+    }
+    if language == "mozhi" {
+        return filter_prefix(mozhi_words(), prefix)
+    }
+    if language == "json" {
+        return filter_prefix(json_words(), prefix)
+    }
+    return []
+}

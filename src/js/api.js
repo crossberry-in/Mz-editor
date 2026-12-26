@@ -11,6 +11,9 @@ function getLanguageDefinition(name) {
   return MZ_LANGUAGE_REGISTRY[String(name || "").toLowerCase()] || null;
 }
 
+/* Global command-palette registry: CodeEditor.registerCommand(def). */
+var MZ_GLOBAL_COMMANDS = [];
+
 function listLanguages() {
   var names = ["html", "css", "javascript", "mozhi", "json"];
   Object.keys(MZ_LANGUAGE_REGISTRY).forEach(function (name) {
@@ -64,6 +67,22 @@ var CodeEditor = {
 
   languages: function () { return listLanguages(); },
 
+  /* Register a command for every editor's command palette (Ctrl+Shift+P).
+     definition: { id?, label, shortcut?, detail?, run(editor) } */
+  registerCommand: function (definition) {
+    if (!definition || typeof definition.label !== "string" || typeof definition.run !== "function") {
+      throw new TypeError("CodeEditor.registerCommand: definition.label (string) and definition.run (function) are required");
+    }
+    MZ_GLOBAL_COMMANDS.push({
+      id: definition.id || ("global-" + MZ_GLOBAL_COMMANDS.length),
+      label: definition.label,
+      detail: definition.detail || "",
+      shortcut: definition.shortcut || "",
+      run: definition.run
+    });
+    return CodeEditor;
+  },
+
   /* Internal helpers, exposed for tests and advanced integrations.
      Not part of the stable public API. */
   _internals: {
@@ -83,6 +102,17 @@ var CodeEditor = {
     applyIndentToSelection: applyIndentToSelection,
     toggleLineComment: toggleLineComment,
     commentPrefixFor: commentPrefixFor,
+    getCompletions: getCompletions,
+    getCompletionContext: getCompletionContext,
+    expandSnippet: expandSnippet,
+    htmlTagToClose: htmlTagToClose,
+    touchedLineRange: touchedLineRange,
+    duplicateLines: duplicateLines,
+    deleteLines: deleteLines,
+    moveLines: moveLines,
+    transformSelectionCase: transformSelectionCase,
+    formatDocument: formatDocument,
+    bracketDepthMap: bracketDepthMap,
     tokenizeHtml: tokenizeHtml,
     tokenizeCss: tokenizeCss,
     tokenizeJson: tokenizeJson,

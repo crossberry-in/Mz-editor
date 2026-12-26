@@ -17,7 +17,12 @@ var MZ_DEFAULTS = {
   previewDelay: 400,
   showStatusBar: true,
   toolbar: false,
-  height: null
+  height: null,
+  autocomplete: true,        /* IntelliSense-style completion popup (Ctrl+Space) */
+  autoCloseBrackets: true,   /* auto-close brackets/quotes/HTML tags */
+  bracketColorization: true, /* rainbow bracket depth colors in the overlay */
+  minimap: false,            /* code minimap strip (toggle anytime via setMinimap) */
+  commandPalette: true       /* Ctrl+Shift+P command palette */
 };
 
 var MZ_EXTENSIONS = {
@@ -48,7 +53,13 @@ function MzEditor(element, options) {
   this._listeners = {};
   this._boundListeners = [];
   this._abort = typeof AbortController !== "undefined" ? new AbortController() : null;
-  this._search = { query: "", replace: "", caseSensitive: false, matches: [], current: -1, open: false };
+  this._search = { query: "", replace: "", caseSensitive: false, matches: [], current: -1, open: false, mode: "find" };
+  this._ac = { open: false, items: [], index: 0, context: null };
+  this._snippetStops = null;
+  this._snippetIndex = 0;
+  this._palette = { open: false, commands: [], filtered: [], index: 0 };
+  this._customCommands = [];
+  this._charWidthCache = 0;
   this._bracket = null;
   this._gutterLineCount = 0;
   this._lineHeightPxCache = 0;
@@ -154,6 +165,13 @@ function MzEditor(element, options) {
   scroll.appendChild(textarea);
   this.textarea = textarea;
 
+  /* autocomplete popup (wired in events.js) */
+  var acPopup = document.createElement("div");
+  acPopup.className = "mz-autocomplete";
+  acPopup.hidden = true;
+  scroll.appendChild(acPopup);
+  this._acPopup = acPopup;
+
   if (this.options.preview) {
     var iframe = document.createElement("iframe");
     iframe.className = "mz-preview";
@@ -165,6 +183,29 @@ function MzEditor(element, options) {
   } else {
     this.previewFrame = null;
   }
+
+  /* minimap strip (always built; visibility via data-minimap) */
+  wrapper.setAttribute("data-minimap", this.options.minimap ? "true" : "false");
+  var minimap = document.createElement("div");
+  minimap.className = "mz-minimap";
+  minimap.setAttribute("aria-hidden", "true");
+  var minimapCanvas = document.createElement("canvas");
+  minimapCanvas.className = "mz-minimap-canvas";
+  var minimapViewport = document.createElement("div");
+  minimapViewport.className = "mz-minimap-viewport";
+  minimap.appendChild(minimapCanvas);
+  minimap.appendChild(minimapViewport);
+  body.appendChild(minimap);
+  this._minimap = minimap;
+  this._minimapCanvas = minimapCanvas;
+  this._minimapViewport = minimapViewport;
+
+  /* command palette overlay (built here, wired in events.js) */
+  var palette = document.createElement("div");
+  palette.className = "mz-palette";
+  palette.hidden = true;
+  wrapper.appendChild(palette);
+  this._paletteEl = palette;
 
   /* search & replace bar (built here, wired in events.js) */
   var searchbar = document.createElement("div");
@@ -204,12 +245,17 @@ function MzEditor(element, options) {
 
   this._buildToolbarButtons();
   this._buildSearchbar();
+  this._buildAutocomplete();
+  this._buildPalette();
+  this._buildMinimap();
   this._bindEvents();
   if (typeof ResizeObserver !== "undefined") {
     this._resizeObserver = new ResizeObserver(function () {
       this._lineHeightPxCache = 0;
+      this._charWidthCache = 0;
       this._positionActiveLine();
       this._syncScroll();
+      this._renderMinimap();
     }.bind(this));
     this._resizeObserver.observe(body);
   }
@@ -251,8 +297,18 @@ MzEditor.prototype.getTheme = function () { return this.theme; };
 MzEditor.prototype.setTheme = function (theme) {
   this.theme = String(theme || "dark");
   this.element.setAttribute("data-theme", this.theme);
+  this._renderMinimap();
   return this;
 };
+
+MzEditor.prototype.setMinimap = function (enabled) {
+  this.options.minimap = !!enabled;
+  this.element.setAttribute("data-minimap", enabled ? "true" : "false");
+  if (enabled) this._renderMinimap();
+  return this;
+};
+
+MzEditor.prototype.isMinimapEnabled = function () { return !!this.options.minimap; };
 
 MzEditor.prototype.focus = function () { this.textarea.focus(); return this; };
 
@@ -426,10 +482,12 @@ MzEditor.prototype._highlightRanges = function () {
 MzEditor.prototype._renderHighlight = function () {
   var html = renderHighlighted(this.textarea.value, this.language, {
     highlights: this._highlightRanges(),
-    customTokenizer: this._customTokenizer()
+    customTokenizer: this._customTokenizer(),
+    colorizeBrackets: !!this.options.bracketColorization
   });
   this._code.innerHTML = html + "\n";
   this._syncScroll();
+  this._renderMinimap();
 };
 
 MzEditor.prototype._renderGutter = function () {
@@ -462,6 +520,8 @@ MzEditor.prototype._syncScroll = function () {
   this._code.style.transform = "translate(" + (-ta.scrollLeft) + "px," + (-ta.scrollTop) + "px)";
   if (this._gutterInner) this._gutterInner.style.transform = "translateY(" + (-ta.scrollTop) + "px)";
   this._positionActiveLine();
+  if (typeof this._positionAutocomplete === "function") this._positionAutocomplete();
+  if (typeof this._positionMinimapViewport === "function") this._positionMinimapViewport();
 };
 
 MzEditor.prototype._positionActiveLine = function () {
