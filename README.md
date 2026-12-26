@@ -56,7 +56,7 @@ Recompute on every release — the hashes change with the code. Release steps be
 - Events (`change`, `save`, `ready`, `cursorChange`) and a language-extension API
 - **Autocomplete** (`Ctrl+Space` or while typing): context-aware suggestions for HTML (tags/attributes), CSS (properties/values), JavaScript & Mozhi (keywords, built-ins, members like `console.`), JSON (keys/values), and document-word completion for plain text — with snippets and `Tab` tab-stop navigation
 - **Auto-close** brackets, quotes and HTML tags, skip-over closers, pair-split on Enter, pair-delete on Backspace
-- **Command palette** (`Ctrl+Shift+P`): format document, duplicate/delete/move lines, case transforms, theme cycling, go-to-line, and extensible custom commands (`CodeEditor.registerCommand`)
+- **Command palette** (`Ctrl+Shift+P`, `commandPalette` option): format document, duplicate/delete/move lines, case transforms, theme cycling, go-to-line, and extensible custom commands (`CodeEditor.registerCommand`)
 - **Bracket colorization** by nesting depth, **minimap** with click/drag scrolling (`minimap` option / `setMinimap()`), go-to-line (`Ctrl+Shift+P` → "Go to Line…")
 
 ### Keyboard shortcuts

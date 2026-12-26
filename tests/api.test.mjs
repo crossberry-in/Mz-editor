@@ -77,3 +77,24 @@ test("library has no runtime dependencies in package.json", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.deepEqual(pkg.dependencies || {}, {});
 });
+
+test("docs cover every public option and method (new features must update docs — no skipping)", () => {
+  const api = readFileSync(new URL("../docs/api.html", import.meta.url), "utf8");
+  const usage = readFileSync(new URL("../docs/usage.html", import.meta.url), "utf8");
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  const options = ["language", "theme", "value", "lineNumbers", "tabSize", "readOnly",
+    "preview", "previewMode", "previewDelay", "showStatusBar", "toolbar", "height",
+    "autocomplete", "autoCloseBrackets", "bracketColorization", "minimap", "commandPalette"];
+  const methods = ["getValue", "setValue", "getLanguage", "setLanguage", "getTheme", "setTheme",
+    "setMinimap", "isMinimapEnabled", "focus", "blur", "clear", "refresh", "getCursorPosition",
+    "setCursorPosition", "setReadOnly", "on", "off", "copy", "download", "toggleFullscreen",
+    "isFullscreen", "destroy", "openCommandPalette", "closeCommandPalette", "registerCommand", "updatePreview"];
+  const missing = [];
+  for (const name of options.concat(methods)) if (!api.includes(name)) missing.push(name);
+  assert.deepEqual(missing, [],
+    "docs/api.html must document every public option/method; missing: " + missing.join(", "));
+  for (const f of ["autocomplete", "autoCloseBrackets", "bracketColorization", "minimap", "commandPalette"])
+    assert.ok(usage.includes(f), "docs/usage.html must document feature option: " + f);
+  for (const f of ["autocomplete", "commandPalette", "minimap"])
+    assert.ok(readme.includes(f), "README.md must document feature: " + f);
+});
